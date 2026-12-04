@@ -2,6 +2,8 @@
 data/
 viz/pc.bin
 viz/manifest.json
+viz/catalog.json
+viz/datasets/
 
 # python
 .venv/

@@ -2,106 +2,564 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sidewalk point cloud viewer - 3D LiDAR teaching example</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='4' cy='11' r='2.2' fill='%232dd4a7'/><circle cx='8' cy='5' r='2.2' fill='%234fc3f7'/><circle cx='12' cy='10' r='2.2' fill='%23d8b26e'/></svg>">
+<title>Street Point Cloud Viewer — Active Travel &amp; 3D Reconstruction Comparison</title>
 <style>
   :root {
-    --panel-bg: rgba(17, 18, 24, 0.92);
-    --panel-border: #2a2d3a;
-    --text: #dfe3ee;
-    --muted: #8b90a3;
+    color-scheme: dark;
+    --bg: #101018;
+    --panel-bg: rgba(17, 18, 24, 0.94);
+    --hud-bg: rgba(17, 18, 24, 0.88);
+    --surface: #1a1d29;
+    --surface-hover: #25293a;
+    --panel-border: #303547;
+    --text: #e6e9f2;
+    --muted: #a4abc0;
     --accent: #4fc3f7;
+    --accent-bg: rgba(79, 195, 247, 0.22);
+    --ok-bg: rgba(45, 212, 167, 0.16);
+    --ok-border: rgba(45, 212, 167, 0.55);
+    --ok-text: #7ef2cf;
+    --warn-bg: rgba(255, 193, 7, 0.16);
+    --warn-border: rgba(255, 193, 7, 0.6);
+    --warn-text: #ffe082;
+    --err-bg: rgba(239, 83, 80, 0.18);
+    --err-border: rgba(239, 83, 80, 0.65);
+    --err-text: #ff9e96;
+    scrollbar-color: #4f5773 #151722;
   }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #101018; }
-  #app { position: fixed; inset: 0; }
-  canvas { display: block; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+  body { font: 13px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow-wrap: break-word; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li { text-wrap: pretty; }
+  body.measuring #app, body.measuring canvas { cursor: crosshair; }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  #viewport { position: fixed; inset: 0; }
+  #app { position: absolute; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+  /* Collapsible inspector toggle (always accessible top-left) */
+  #panelToggle {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top, 14px));
+    left: max(14px, env(safe-area-inset-left, 14px));
+    z-index: 4;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--hud-bg); color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 8px;
+    padding: 6px 10px; min-block-size: 36px; min-inline-size: 36px;
+    backdrop-filter: blur(8px); cursor: pointer; font: 600 12.5px/1 system-ui, sans-serif;
+  }
+
   #panel {
-    position: absolute; top: 16px; left: 16px; width: 330px;
-    max-height: calc(100% - 32px); overflow-y: auto;
+    position: fixed;
+    top: calc(max(14px, env(safe-area-inset-top, 14px)) + 44px);
+    left: max(14px, env(safe-area-inset-left, 14px));
+    width: 366px;
+    max-height: calc(100% - 72px); overflow-y: auto;
     background: var(--panel-bg); color: var(--text);
     border: 1px solid var(--panel-border); border-radius: 10px;
-    padding: 14px 16px; font: 13px/1.45 system-ui, sans-serif;
+    padding: 14px 16px;
+    backdrop-filter: blur(8px);
+    scrollbar-width: auto;
+    z-index: 3;
+    transform: translateX(0);
+    opacity: 1;
+  }
+  #panel.collapsed {
+    transform: translateX(calc(-100% - 28px));
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #panel {
+      transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease;
+    }
+  }
+
+  #panel h1 { font-size: 15.5px; line-height: 1.3; margin: 0 0 4px; }
+  #panel h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin: 14px 0 6px; font-weight: 600;
+  }
+  #panel h3 { font-size: 12px; margin: 10px 0 4px; color: var(--text); }
+  #panel p { margin: 4px 0; }
+  #panel a { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 12px; }
+
+  .field-label {
+    display: block; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted); font-weight: 600;
+    margin: 14px 0 5px;
+  }
+
+  select, input[type="range"] { width: 100%; accent-color: var(--accent); }
+  select {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 6px;
+    padding: 6px 8px; min-block-size: 32px; font: inherit;
+  }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 6px;
+    padding: 6px 10px; min-block-size: 30px; min-inline-size: 30px;
+    cursor: pointer; font: inherit;
+  }
+  @media (hover: hover) {
+    #panelToggle:hover, button:hover { background: var(--surface-hover); }
+    select:hover { border-color: #4b526d; }
+    #compassBtn:hover { border-color: var(--accent); background: var(--surface-hover); }
+  }
+  button[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  :where(a, button, select, input, summary, [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Top-right compact navigation & tools toolbar (<44 px tall) */
+  #navToolbar {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top, 14px));
+    right: max(14px, env(safe-area-inset-right, 14px));
+    z-index: 4;
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    background: var(--hud-bg); border: 1px solid var(--panel-border);
+    border-radius: 8px; padding: 4px 6px; backdrop-filter: blur(8px);
+    max-width: calc(100vw - 160px);
+  }
+  #navToolbar [role="group"] { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  #navToolbar button {
+    padding: 4px 8px; min-block-size: 28px; min-inline-size: 28px;
+    font-size: 12px; font-weight: 500; white-space: nowrap; flex: none;
+  }
+  #navToolbar [role="separator"] {
+    width: 0; height: 20px; border-inline-start: 1px solid var(--panel-border);
+    margin: 0 2px; flex: none;
+  }
+
+  /* Native popover for keyboard shortcuts */
+  #shortcutsPopover {
+    background: #141620; color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 10px;
+    padding: 14px 16px; max-width: 340px; margin: 60px 14px auto auto;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  #shortcutsPopover h2 { margin: 0 0 8px; font-size: 13.5px; color: var(--text); }
+  .kbd-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 12px; }
+  .kbd-list li { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
+  kbd {
+    background: var(--surface); border: 1px solid var(--panel-border);
+    border-radius: 4px; padding: 1px 5px; font: 600 11px/1.3 ui-monospace, monospace;
+    color: var(--text); white-space: nowrap;
+  }
+
+  /* Floating measurement readout card */
+  #measureCard {
+    position: fixed; right: 14px; top: 62px; z-index: 4;
+    width: min(310px, calc(100vw - 28px));
+    background: var(--panel-bg); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(8px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  #measureCard[hidden] { display: none; }
+  .measure-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .measure-head strong { font-size: 12.5px; }
+  .measure-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 6px 0; }
+  .measure-grid .kpi { padding: 5px 7px; }
+  .measure-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .measure-actions button { padding: 4px 8px; font-size: 11.5px; min-block-size: 26px; }
+
+  /* Projected 2D pin labels for measurement A/B */
+  #pinLayer { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+  .pin-tag {
+    position: absolute; transform: translate(-50%, -140%);
+    background: rgba(16, 16, 24, 0.9); color: #ffca28;
+    border: 1px solid #ffca28; border-radius: 4px;
+    padding: 1px 5px; font: 700 11px/1.2 ui-monospace, monospace;
+  }
+  .pin-tag[hidden] { display: none; }
+
+  /* Bottom-right HUD: scale bar + interactive Z-up compass */
+  #hudBottom {
+    position: fixed;
+    right: max(14px, env(safe-area-inset-right, 14px));
+    bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    z-index: 3;
+    display: flex; align-items: flex-end; gap: 10px; pointer-events: none;
+  }
+  #scaleBox {
+    background: var(--hud-bg); border: 1px solid var(--panel-border);
+    border-radius: 8px; padding: 6px 10px; backdrop-filter: blur(6px);
+    font-size: 11.5px; color: var(--text); text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  #scaleBarLine {
+    height: 6px; margin: 4px auto 0;
+    border-left: 2px solid var(--text); border-right: 2px solid var(--text);
+    border-bottom: 2px solid var(--text);
+  }
+  #compassBtn {
+    pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+    width: 56px; height: 56px; padding: 2px; border-radius: 50%;
+    background: var(--hud-bg); border: 1px solid var(--panel-border);
     backdrop-filter: blur(6px);
   }
-  #panel h1 { font-size: 16px; margin: 0 0 2px; }
-  #panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em;
-              color: var(--muted); margin: 16px 0 6px; }
-  #panel p { margin: 4px 0; }
-  #panel .sub { color: var(--muted); font-size: 12px; }
-  #panel label { display: block; margin: 3px 0; cursor: pointer; }
-  #panel select, #panel input[type="range"] { width: 100%; box-sizing: border-box; }
-  #panel select { background: #1c1e2a; color: var(--text); border: 1px solid var(--panel-border);
-                  border-radius: 6px; padding: 5px; margin-top: 4px; }
-  #resetView { background: #1c1e2a; color: var(--text); border: 1px solid var(--panel-border);
-               border-radius: 6px; padding: 6px 10px; cursor: pointer; margin-top: 8px; }
-  #resetView:hover { background: #262938; }
-  #legend .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
-  #legend .swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
-  #legend .count { color: var(--muted); margin-left: auto; font-size: 11px; }
-  #ramp { height: 12px; border-radius: 6px; margin: 6px 0 2px; }
-  #modeHint { color: var(--muted); font-size: 12px; margin-top: 6px; }
-  #loading {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: #101018; color: var(--text); font: 14px system-ui, sans-serif; z-index: 5;
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 8px; padding: 4px 8px; border-radius: 6px;
+    font-size: 11.5px; font-weight: 600; border: 1px solid transparent;
   }
-  #loading.done { display: none; }
-  #error { color: #ff8a80; }
-  details { margin-top: 10px; color: var(--muted); font-size: 12px; }
-  summary { cursor: pointer; color: var(--text); }
-  #credits a { color: var(--accent); }
-  #controls input[type="checkbox"] { accent-color: var(--accent); }
-  .hint { color: var(--muted); font-size: 11px; margin-top: 8px; }
-  @media (max-width: 600px) {
-    #panel { width: auto; left: 12px; right: 12px; top: 12px; max-height: 45vh; }
+  .badge.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+  .badge.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+  .badge.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+
+  #legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
+  #legend .swatch {
+    width: 13px; height: 13px; border-radius: 3px; flex: none;
+    forced-color-adjust: none; border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  #legend .count { color: var(--muted); margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+  #ramp { height: 12px; border-radius: 6px; margin: 6px 0 3px; border: 1px solid rgba(255,255,255,0.2); forced-color-adjust: none; }
+  .ramp-labels { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); }
+  #modeHint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+  #controls label {
+    display: flex; align-items: center; gap: 7px;
+    margin: 4px 0; min-block-size: 24px; cursor: pointer; font-size: 12.5px;
+  }
+  #controls input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+  #classSection[hidden] { display: none; }
+
+  .slider-row { display: flex; align-items: center; gap: 10px; }
+  .slider-row input { flex: 1; }
+  #psizeVal { min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px; margin: 8px 0;
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--panel-border);
+    border-radius: 6px; padding: 6px 8px;
+  }
+  .kpi .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+  .los-bars { margin: 8px 0 4px; display: flex; flex-direction: column; gap: 4px; }
+  .los-row { display: grid; grid-template-columns: 115px 1fr 42px; align-items: center; gap: 6px; font-size: 11.5px; }
+  .los-track { height: 8px; background: #222638; border-radius: 4px; overflow: hidden; }
+  .los-fill { height: 100%; border-radius: 4px; forced-color-adjust: none; }
+  .los-pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  details {
+    margin-top: 10px; padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12px; color: var(--muted);
+  }
+  summary {
+    cursor: pointer; color: var(--text); font-weight: 600;
+    padding: 3px 0; min-block-size: 26px;
+  }
+  .caveat-list { margin: 6px 0 2px; padding-left: 18px; }
+  .caveat-list li { margin: 4px 0; }
+
+  #loading {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    background: rgba(16, 16, 24, 0.88); color: var(--text);
+    z-index: 6; padding: 24px; text-align: center;
+  }
+  #loading[hidden] { display: none; }
+  #loadProgress { width: min(280px, 80vw); height: 8px; accent-color: var(--accent); }
+  #errorBox { color: var(--err-text); max-width: 440px; }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 10px; }
+
+  /* Native comparison dialog + responsive table */
+  dialog#compareDialog {
+    width: min(1020px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    background: #141620; color: var(--text);
+    border: 1px solid var(--panel-border); border-radius: 12px;
+    padding: 18px 20px;
+  }
+  dialog#compareDialog::backdrop { background: rgba(6, 7, 12, 0.72); backdrop-filter: blur(4px); }
+  .dialog-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; margin-bottom: 12px;
+  }
+  .dialog-head h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); min-inline-size: 0; }
+  .dialog-head button { flex: none; }
+
+  .table-wrapper {
+    overflow: auto; max-inline-size: 100%; max-block-size: min(520px, 65vh);
+    container-type: inline-size; border: 1px solid var(--panel-border); border-radius: 8px;
+  }
+  table.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+  table.cmp caption {
+    text-align: left; padding: 10px 12px; color: var(--muted);
+    background: #181b27; border-bottom: 1px solid var(--panel-border);
+  }
+  table.cmp thead th {
+    position: sticky; inset-block-start: 0; z-index: 1;
+    background: #1d2130; color: var(--text); text-align: left;
+    padding: 8px 10px; border-bottom: 1px solid var(--panel-border); white-space: nowrap;
+  }
+  table.cmp tbody th {
+    position: sticky; inset-inline-start: 0; background: #161925;
+    text-align: left; padding: 8px 10px; border-bottom: 1px solid #23283a;
+    font-weight: 600;
+  }
+  table.cmp tbody td {
+    padding: 8px 10px; border-bottom: 1px solid #23283a; vertical-align: top;
+    font-variant-numeric: tabular-nums;
+  }
+  table.cmp tbody tr.active-row th,
+  table.cmp tbody tr.active-row td { background: rgba(79, 195, 247, 0.1); }
+
+  @container (width < 640px) {
+    table.cmp, table.cmp caption, table.cmp thead, table.cmp tbody, table.cmp tr, table.cmp th, table.cmp td {
+      display: block;
+    }
+    table.cmp caption { width: 100%; }
+    table.cmp thead { display: none; }
+    table.cmp tbody tr { margin-block-end: 10px; border-bottom: 2px solid var(--panel-border); }
+    table.cmp tbody th { position: sticky; inset-block-start: 0; z-index: 2; background: #1d2130; }
+    table.cmp tbody td::before {
+      content: attr(data-label) ": ";
+      font-weight: 600; color: var(--muted);
+    }
+  }
+
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+    #legend .swatch, #ramp { border-color: CanvasText; }
+    .los-track { border: 1px solid CanvasText; }
+  }
+
+  @media (max-width: 680px) {
+    #panel {
+      width: auto; left: 10px; right: 10px;
+      top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px);
+      max-height: 44vh;
+    }
+    #panelToggle {
+      top: max(10px, env(safe-area-inset-top, 10px));
+      left: max(10px, env(safe-area-inset-left, 10px));
+    }
+    #panelToggle .toggle-text { display: none; }
+    #navToolbar {
+      top: max(10px, env(safe-area-inset-top, 10px));
+      right: max(10px, env(safe-area-inset-right, 10px));
+      max-width: calc(100vw - 66px);
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 3px;
+      padding: 3px 5px;
+    }
+    #navToolbar::-webkit-scrollbar { display: none; }
+    #navToolbar button { padding: 4px 6px; font-size: 11.5px; }
+    #measureCard {
+      top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px);
+      left: 10px; right: 10px; width: auto;
+    }
+    dialog#compareDialog {
+      width: calc(100vw - 20px);
+      padding: 14px;
+    }
+  }
+  @media (pointer: coarse) {
+    button, select, summary { min-block-size: 44px; min-inline-size: 44px; }
+    #navToolbar button { min-block-size: 36px; min-inline-size: 36px; }
+    #controls label { min-block-size: 44px; }
   }
 </style>
 </head>
 <body>
-<div id="app"></div>
-<div id="loading">Loading point cloud…</div>
-<div id="panel">
-  <h1>Sidewalk point cloud</h1>
-  <p class="sub">Open teaching example: 3D LiDAR scan of a street
-    (József Street, Budapest, May 2026, handheld scanner). Data (c) International
-    Federation of Pedestrians (IFP). Built by Robin Lovelace -
-    <a href="https://github.com/Robinlovelace/pointclouds">code on GitHub</a>.</p>
+<main id="viewport" aria-label="Interactive 3D street point cloud canvas">
+  <div id="app"></div>
+  <div id="pinLayer" aria-hidden="true">
+    <div id="pinA" class="pin-tag" hidden>A</div>
+    <div id="pinB" class="pin-tag" hidden>B</div>
+  </div>
+  <div id="loading">
+    <div id="loadText">Loading dataset catalog…</div>
+    <progress id="loadProgress" max="100" value="0" aria-label="Download progress"></progress>
+    <div id="errorBox" role="alert" hidden></div>
+  </div>
+</main>
 
-  <h2>Colour by</h2>
-  <select id="mode">
-    <option value="rgb">Photographic colour (RGB)</option>
-    <option value="class" selected>Classification</option>
-    <option value="width">Sidewalk clear width</option>
-    <option value="vert">Verticality</option>
-    <option value="intensity">Intensity (greyscale)</option>
-  </select>
+<!-- Polite live region kept outside #panel and toolbar so it never becomes inert -->
+<p id="hudStatus" class="visually-hidden" role="status" aria-live="polite"></p>
+
+<button id="panelToggle" type="button" aria-expanded="true" aria-controls="panel">
+  <span aria-hidden="true">☰</span>
+  <span class="toggle-text">Inspector</span>
+</button>
+
+<div id="navToolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="3D viewport navigation and measurement tools" aria-controls="app">
+  <div role="group" aria-label="Camera presets">
+    <button id="viewIso" type="button" data-view="iso" title="Isometric overview (1)">Iso</button>
+    <button id="viewPlan" type="button" data-view="plan" title="Top-down plan view (2)">Plan</button>
+    <button id="viewStreet" type="button" data-view="street" title="Street-level eye view along corridor (3)">Street</button>
+    <button id="viewReset" type="button" data-view="reset" title="Reset camera (R)">Reset</button>
+  </div>
+  <span role="separator" aria-orientation="vertical"></span>
+  <div role="group" aria-label="Inspection tools">
+    <button id="measureBtn" type="button" aria-pressed="false" title="Measure 2-point distance and slope (M)">Measure</button>
+    <button id="helpBtn" type="button" popovertarget="shortcutsPopover" aria-label="Navigation and keyboard shortcuts">?</button>
+  </div>
+</div>
+
+<div id="shortcutsPopover" popover="auto">
+  <h2>3D Navigation &amp; Shortcuts</h2>
+  <ul class="kbd-list">
+    <li><span>Orbit / Pan / Zoom to cursor</span><span><kbd>Drag</kbd> / <kbd>Right-drag</kbd> / <kbd>Scroll</kbd></span></li>
+    <li><span>Focus &amp; pivot on any point</span><span><kbd>Double-click</kbd></span></li>
+    <li><span>Walk / fly horizontally</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrows</kbd></span></li>
+    <li><span>Move down / up</span><span><kbd>Q</kbd> / <kbd>E</kbd> (<kbd>Shift</kbd> = 3.5×)</span></li>
+    <li><span>Camera presets (Iso / Plan / Street)</span><span><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></span></li>
+    <li><span>Reset view</span><span><kbd>R</kbd> or <kbd>4</kbd></span></li>
+    <li><span>Toggle 2-point width &amp; slope tool</span><span><kbd>M</kbd> (<kbd>Esc</kbd> clears)</span></li>
+    <li><span>Hide / show inspector panel</span><span><kbd>H</kbd></span></li>
+  </ul>
+</div>
+
+<section id="measureCard" aria-label="Distance and slope measurement" hidden>
+  <div class="measure-head">
+    <strong>2-Point Measurement</strong>
+    <span id="measureState" class="sub">Click point A on cloud</span>
+  </div>
+  <div id="measureWarn" class="badge warn" hidden>
+    Up-to-scale RGB model (NOT metric) — arbitrary units only, not metres.
+  </div>
+  <div id="measureReadout" class="measure-grid" hidden></div>
+  <div id="measureGuidance"></div>
+  <div class="measure-actions">
+    <button id="measureClear" type="button">Clear points</button>
+    <button id="measureClose" type="button">Exit Measure</button>
+  </div>
+</section>
+
+<div id="hudBottom">
+  <div id="scaleBox" aria-label="Approximate scale at orbit target">
+    <div id="scaleLabel">10 m</div>
+    <div id="scaleBarLine" style="width: 90px;"></div>
+  </div>
+  <button id="compassBtn" type="button" aria-label="Align view North (+Y)">
+    <svg id="compassSvg" width="50" height="50" viewBox="-25 -25 50 50" aria-hidden="true"></svg>
+  </button>
+</div>
+
+<aside id="panel" aria-label="Dataset controls, active travel metrics and reliability">
+  <h1 id="dsTitle">Street point cloud viewer</h1>
+  <p id="dsSubtitle" class="sub">
+    Multi-dataset 3D street point cloud viewer comparing handheld LiDAR (IFP, Leeds RTK-SLAM &amp; SUD),
+    UK DEFRA OGL airborne LiDAR, and RGB streaming 3D reconstruction (LingBot-Map 2.0).
+  </p>
+
+  <label class="field-label" for="datasetSelect">Dataset</label>
+  <select id="datasetSelect"></select>
+  <div id="scaleBadge" class="badge ok">Metric LiDAR (m)</div>
+
+  <div class="btn-row">
+    <button id="compareBtn" type="button">Compare all datasets</button>
+    <button id="resetView" type="button">Reset view</button>
+  </div>
+
+  <label class="field-label" for="mode">Colour by</label>
+  <select id="mode"></select>
   <div id="legend"></div>
   <p id="modeHint"></p>
 
-  <h2>Visible classes</h2>
-  <div id="controls"></div>
+  <div id="classSection">
+    <h2>Visible classes</h2>
+    <div id="controls"></div>
+  </div>
 
-  <h2>Point size</h2>
-  <input type="range" id="psize" min="1" max="10" step="0.5" value="3">
-  <span id="psizeVal" class="sub">3</span>
-  <button id="resetView" type="button">Reset view</button>
+  <label class="field-label" for="psize">Point size</label>
+  <div class="slider-row">
+    <input type="range" id="psize" min="1" max="10" step="0.5" value="3">
+    <span id="psizeVal" class="sub">3</span>
+  </div>
 
   <details open>
-    <summary>About the data</summary>
-    <p id="stats" class="sub"></p>
-    <p class="sub" id="fields"></p>
+    <summary>Active-travel metrics &amp; geometry</summary>
+    <div id="metricsContent"></div>
   </details>
+
+  <details open>
+    <summary>Reliability &amp; Level-of-Service caveats</summary>
+    <div id="reliabilityContent"></div>
+  </details>
+
   <details id="credits">
-    <summary>Credits and licence</summary>
-    <p class="sub">Point cloud: International Federation of Pedestrians (IFP),
-      scan of József Street, Budapest, May 2026
-      (<a href="https://ifpedestrians.org">ifpedestrians.org</a>).
-      Viewer code by Robin Lovelace, MIT licence
-      (<a href="https://github.com/Robinlovelace/pointclouds">github.com/Robinlovelace/pointclouds</a>),
-      written to be read alongside the class codes used in IFP's sidewalk
-      analysis workflow.</p>
+    <summary>Source, fields &amp; licence</summary>
+    <p id="stats" class="sub"></p>
+    <p id="fields" class="sub"></p>
+    <p id="creditText" class="sub"></p>
   </details>
-  <p class="hint">Left-drag: orbit &nbsp;|&nbsp; right-drag: pan &nbsp;|&nbsp; scroll: zoom</p>
-</div>
+
+  <p id="countShown" class="sub" style="margin-top:8px;"></p>
+  <p class="hint">Double-click cloud to focus · WASD/Arrows to move · M to measure · H hides panel</p>
+  <p id="repoCredit" class="hint">Built by Robin Lovelace · <a href="https://github.com/Robinlovelace/pointclouds" target="_blank" rel="noopener">Source code on GitHub</a></p>
+</aside>
+
+<dialog id="compareDialog" closedby="any" aria-labelledby="compareTitle">
+  <div class="dialog-head">
+    <h2 id="compareTitle">Dataset Comparison — Active Travel &amp; Reliability</h2>
+    <button id="closeCompare" type="button">Close</button>
+  </div>
+  <div tabindex="0" role="region" aria-labelledby="compareCaption" class="table-wrapper">
+    <table class="cmp">
+      <caption id="compareCaption">
+        Side-by-side comparison of processed street &amp; urban point cloud datasets (click Load to inspect).
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Dataset</th>
+          <th scope="col">Sensor / Model</th>
+          <th scope="col">Metric Scale</th>
+          <th scope="col">Raw Points</th>
+          <th scope="col">Extent / Density</th>
+          <th scope="col">Reliability for Active Travel</th>
+          <th scope="col">Licence</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody id="compareBody"></tbody>
+    </table>
+  </div>
+</dialog>
 
 <script type="importmap">
 {
@@ -111,226 +569,19 @@
   }
 }
 </script>
-<script>
-let loadDone = false;
-function showError(msg) {
-  if (loadDone) { console.warn('Runtime error:', msg); return; }
-  const el = document.getElementById('loading');
-  el.classList.remove('done');
-  el.innerHTML = `<span id="error">Failed to load: ${String(msg)}</span>`;
-}
-window.addEventListener('error', (e) => showError(e.message || 'runtime error'));
-window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || e.reason || 'unknown error'));
-</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// Resolve data paths relative to this module, not the server root, so the page
-// works from any deploy subpath.
-const manifestUrl = new URL('./manifest.json', import.meta.url);
-const manifest = await fetch(manifestUrl).then(r => {
-  if (!r.ok) throw new Error(`manifest.json: HTTP ${r.status}`);
-  return r.json();
-});
-const binUrl = new URL(manifest.bin.path, manifestUrl);
-
-const { point_count: n, bin } = manifest;
-const resp = await fetch(binUrl);
-if (!resp.ok) throw new Error(`${manifest.bin.path}: HTTP ${resp.status}`);
-const totalBytes = Number(resp.headers.get('Content-Length')) || n * bin.record_bytes;
-const reader = resp.body.getReader();
-const chunks = [];
-let got = 0;
-for (;;) {
-  const { done, value } = await reader.read();
-  if (done) break;
-  chunks.push(value);
-  got += value.length;
-  document.getElementById('loading').textContent =
-    `Loading point cloud… ${(got / 1e6).toFixed(1)} MB`;
-}
-const buf = await new Blob(chunks).arrayBuffer();
-if (buf.byteLength !== n * bin.record_bytes) {
-  throw new Error(`size mismatch: ${buf.byteLength} bytes for ${n} records`);
+// Feature-detect native popover API and load polyfill only if missing
+if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+  import('https://unpkg.com/@oddbird/popover-polyfill@0.4.1/dist/popover.min.js').catch(() => {});
 }
 
-// ---- deinterleave --------------------------------------------------------
-const view = new DataView(buf);
-const pos = new Float32Array(n * 3);
-const rgb = new Uint8Array(n * 3);
-const cls = new Uint8Array(n);
-const intensity = new Uint8Array(n);
-const width = new Float32Array(n);
-const vert = new Float32Array(n);
-for (let i = 0; i < n; i++) {
-  const o = i * bin.record_bytes;
-  pos[i * 3] = view.getFloat32(o, true);
-  pos[i * 3 + 1] = view.getFloat32(o + 4, true);
-  pos[i * 3 + 2] = view.getFloat32(o + 8, true);
-  rgb[i * 3] = view.getUint8(o + 12);
-  rgb[i * 3 + 1] = view.getUint8(o + 13);
-  rgb[i * 3 + 2] = view.getUint8(o + 14);
-  cls[i] = view.getUint8(o + 15);
-  intensity[i] = view.getUint8(o + 16);
-  width[i] = view.getFloat32(o + 17, true);
-  vert[i] = view.getFloat32(o + 21, true);
-}
-
-// ---- three.js scene ------------------------------------------------------
-const app = document.getElementById('app');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-app.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x101018);
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 2000);
-camera.up.set(0, 0, 1); // the data is Z-up (geospatial convention)
-
-const lo = new THREE.Vector3(...manifest.bounds_min);
-const hi = new THREE.Vector3(...manifest.bounds_max);
-const centre = lo.clone().add(hi).multiplyScalar(0.5);
-const radius = lo.distanceTo(hi) / 2;
-const HOME = new THREE.Vector3(centre.x - radius * 0.7, centre.y - radius * 1.3, centre.z + radius * 1.1);
-
-camera.position.copy(HOME);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(centre);
-controls.update();
-
-// ---- geometry: fixed buffers, updated in place (no per-switch GPU leak) ---
-// The colour attribute holds linear-sRGB bytes: three r160 consumes normalized
-// Uint8 colour attributes as working-space (linear) values.
-const geometry = new THREE.BufferGeometry();
-const posAttr = new THREE.BufferAttribute(pos, 3, false);
-const colorSel = new Uint8Array(n * 3);
-const colAttr = new THREE.BufferAttribute(colorSel, 3, true);
-const indexSel = new Uint32Array(n);
-const idxAttr = new THREE.BufferAttribute(indexSel, 1);
-geometry.setAttribute('position', posAttr);
-geometry.setAttribute('color', colAttr);
-geometry.setIndex(idxAttr);
-geometry.computeBoundingSphere();
-
-const mat = new THREE.PointsMaterial({ size: 0.06, vertexColors: true, sizeAttenuation: true });
-const points = new THREE.Points(geometry, mat);
-scene.add(points);
-
-// ---- colour LUTs (precomputed once; output is linear-sRGB bytes) ----------
-const GREY_BYTES = [110, 110, 110];
-{
-  const c = new THREE.Color(0x6e6e6e);
-  GREY_BYTES[0] = c.r * 255; GREY_BYTES[1] = c.g * 255; GREY_BYTES[2] = c.b * 255;
-}
-
-const CLASS_COLORS = {
-  0: 0x6e6e6e,  // grey  - not classified
-  1: 0xd8b26e,  // ochre - objects and facades
-  2: 0x2dd4a7,  // green - sidewalk
-  5: 0x2e7d32,  // dark green - tree cover
-  11: 0x5c8bd6, // blue  - pavement
-};
-const classColorHex = (id) => CLASS_COLORS[id] ?? 0xffffff;
-const CLASS_BYTES = new Uint8Array(256 * 3);
-for (let c = 0; c < 256; c++) { // default white, matching the legend fallback
-  const o = c * 3;
-  CLASS_BYTES[o] = 255; CLASS_BYTES[o + 1] = 255; CLASS_BYTES[o + 2] = 255;
-}
-for (const [id, hexv] of Object.entries(CLASS_COLORS)) {
-  const c = new THREE.Color(hexv); // sRGB hex -> linear working space
-  const o = Number(id) * 3;
-  CLASS_BYTES[o] = c.r * 255; CLASS_BYTES[o + 1] = c.g * 255; CLASS_BYTES[o + 2] = c.b * 255;
-}
-
-// sRGB -> linear LUT for the photographic RGB bytes
-const SRGB_LUT = new Float32Array(256);
-for (let v = 0; v < 256; v++) {
-  const s = v / 255;
-  SRGB_LUT[v] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-}
-
-const LUT_BINS = 1023;
-function buildRampLUT(stops) {
-  // stops: [[t, [r,g,b] in sRGB 0-1], ...] sorted by t; linear bytes out
-  const lut = new Uint8Array((LUT_BINS + 1) * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i <= LUT_BINS; i++) {
-    const t = i / LUT_BINS;
-    let a = stops[0], b = stops[stops.length - 1];
-    for (let s = 0; s < stops.length - 1; s++) {
-      if (t >= stops[s][0] && t <= stops[s + 1][0]) { a = stops[s]; b = stops[s + 1]; break; }
-    }
-    const f = b[0] === a[0] ? 0 : (t - a[0]) / (b[0] - a[0]);
-    c.setRGB(a[1][0] + (b[1][0] - a[1][0]) * f,
-             a[1][1] + (b[1][1] - a[1][1]) * f,
-             a[1][2] + (b[1][2] - a[1][2]) * f, THREE.SRGBColorSpace);
-    lut[i * 3] = c.r * 255; lut[i * 3 + 1] = c.g * 255; lut[i * 3 + 2] = c.b * 255;
-  }
-  return lut;
-}
-// clear width: red = tight (<=1.5 m), white = 2.0 m, blue = wide (>=2.5 m)
-const WIDTH_LUT = buildRampLUT([[0, [1, 0.31, 0.31]], [0.5, [1, 1, 1]], [1, [0.1, 0.25, 0.56]]]);
-// verticality: cyan (horizontal) -> pale green -> red (vertical)
-const VERT_LUT = buildRampLUT([[0, [0, 0.9, 1]], [0.5, [0.5, 1, 0.69]], [1, [1, 0.31, 0.31]]]);
-const INTENSITY_LUT = new Uint8Array(256 * 3);
-{
-  const c = new THREE.Color();
-  for (let v = 0; v < 256; v++) {
-    c.setRGB(v / 255, v / 255, v / 255, THREE.SRGBColorSpace);
-    INTENSITY_LUT[v * 3] = c.r * 255;
-    INTENSITY_LUT[v * 3 + 1] = c.g * 255;
-    INTENSITY_LUT[v * 3 + 2] = c.b * 255;
-  }
-}
-
-// ---- rebuild: fill index + colour buffers in place, zero allocations ------
-let currentFilter = null; // Set of visible class ids, or null for all
-function rebuild() {
-  const mode = document.getElementById('mode').value;
-  let m = 0;
-  for (let i = 0; i < n; i++) {
-    if (currentFilter && !currentFilter.has(cls[i])) continue;
-    indexSel[m] = i;
-    const o = m * 3;
-    if (mode === 'rgb') {
-      const p = i * 3;
-      colorSel[o] = SRGB_LUT[rgb[p]] * 255;
-      colorSel[o + 1] = SRGB_LUT[rgb[p + 1]] * 255;
-      colorSel[o + 2] = SRGB_LUT[rgb[p + 2]] * 255;
-    } else if (mode === 'class') {
-      const s = cls[i] * 3;
-      colorSel[o] = CLASS_BYTES[s];
-      colorSel[o + 1] = CLASS_BYTES[s + 1];
-      colorSel[o + 2] = CLASS_BYTES[s + 2];
-    } else if (mode === 'width') {
-      if (Number.isFinite(width[i])) {
-        const s = Math.round(THREE.MathUtils.clamp((width[i] - 1.5) / 1.0, 0, 1) * LUT_BINS) * 3;
-        colorSel[o] = WIDTH_LUT[s]; colorSel[o + 1] = WIDTH_LUT[s + 1]; colorSel[o + 2] = WIDTH_LUT[s + 2];
-      } else { colorSel[o] = GREY_BYTES[0]; colorSel[o + 1] = GREY_BYTES[1]; colorSel[o + 2] = GREY_BYTES[2]; }
-    } else if (mode === 'vert') {
-      if (Number.isFinite(vert[i])) {
-        const s = Math.round(THREE.MathUtils.clamp(vert[i], 0, 1) * LUT_BINS) * 3;
-        colorSel[o] = VERT_LUT[s]; colorSel[o + 1] = VERT_LUT[s + 1]; colorSel[o + 2] = VERT_LUT[s + 2];
-      } else { colorSel[o] = GREY_BYTES[0]; colorSel[o + 1] = GREY_BYTES[1]; colorSel[o + 2] = GREY_BYTES[2]; }
-    } else { // intensity
-      const s = intensity[i] * 3;
-      colorSel[o] = INTENSITY_LUT[s]; colorSel[o + 1] = INTENSITY_LUT[s + 1]; colorSel[o + 2] = INTENSITY_LUT[s + 2];
-    }
-    m++;
-  }
-  idxAttr.needsUpdate = true;
-  colAttr.needsUpdate = true;
-  geometry.setDrawRange(0, m);
-  points.visible = m > 0;
-  document.getElementById('countShown').textContent = `${m.toLocaleString()} points shown`;
-}
-
-// ---- UI ------------------------------------------------------------------
-function el(tag, cls, text) {
+// ---- DOM & announcement helpers -------------------------------------------
+function el(tag, className, text) {
   const e = document.createElement(tag);
-  if (cls) e.className = cls;
+  if (className) e.className = className;
   if (text !== undefined) e.textContent = text;
   return e;
 }
@@ -346,100 +597,1446 @@ function ramp(cssGradient) {
   return r;
 }
 
+const hudStatus = document.getElementById('hudStatus');
+function announce(msg) {
+  hudStatus.textContent = '';
+  requestAnimationFrame(() => { hudStatus.textContent = msg; });
+}
+
+const loadingEl = document.getElementById('loading');
+const loadText = document.getElementById('loadText');
+const loadProgress = document.getElementById('loadProgress');
+const errorBox = document.getElementById('errorBox');
+
+function showLoading(msg, fraction = null) {
+  errorBox.hidden = true;
+  loadingEl.hidden = false;
+  loadText.textContent = msg;
+  if (fraction === null) {
+    loadProgress.removeAttribute('value');
+  } else {
+    loadProgress.value = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
+  }
+}
+function hideLoading() { loadingEl.hidden = true; }
+function showError(msg) {
+  loadingEl.hidden = false;
+  loadText.textContent = 'Failed to load point cloud';
+  loadProgress.value = 0;
+  errorBox.hidden = false;
+  errorBox.textContent = String(msg);
+}
+
+window.addEventListener('error', (e) => {
+  if (!loadingEl.hidden) showError(e.message || 'runtime error');
+  else console.warn('Runtime error:', e.message);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  if (!loadingEl.hidden) showError(e.reason?.message || e.reason || 'unknown error');
+  else console.warn('Unhandled rejection:', e.reason);
+});
+
+// ---- Three.js scene & OrbitControls ---------------------------------------
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.domElement.tabIndex = -1; // lets canvas take focus so keyboard nav works right after select change
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101018);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 5000);
+camera.up.set(0, 0, 1); // geospatial Z-up convention
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.screenSpacePanning = false; // horizontal XY street/map panning in Z-up
+controls.zoomToCursor = true;
+controls.rotateSpeed = 0.75;
+controls.panSpeed = 0.85;
+controls.zoomSpeed = 1.15;
+controls.minPolarAngle = 0.002;
+controls.maxPolarAngle = Math.PI * 0.72;
+
+const mat = new THREE.PointsMaterial({ size: 0.06, vertexColors: true, sizeAttenuation: true });
+let pointsObj = null;
+let overlayGroup = new THREE.Group(); // dataset spatial overlays (e.g. 500 m buffer ring)
+scene.add(overlayGroup);
+
+// Focus-ring flash + measurement 3D overlays
+const focusRingGeo = new THREE.RingGeometry(0.65, 1.0, 28);
+const focusRingMat = new THREE.MeshBasicMaterial({
+  color: 0x4fc3f7, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false,
+});
+const focusRing = new THREE.Mesh(focusRingGeo, focusRingMat);
+focusRing.visible = false;
+focusRing.renderOrder = 997;
+scene.add(focusRing);
+let focusRingUntil = 0;
+
+const measureGroup = new THREE.Group();
+scene.add(measureGroup);
+const sphereGeo = new THREE.SphereGeometry(1, 16, 12);
+const markerMatA = new THREE.MeshBasicMaterial({ color: 0xffca28, depthTest: false });
+const markerMatB = new THREE.MeshBasicMaterial({ color: 0x4fc3f7, depthTest: false });
+const markerA = new THREE.Mesh(sphereGeo, markerMatA);
+const markerB = new THREE.Mesh(sphereGeo, markerMatB);
+markerA.visible = false; markerA.renderOrder = 999;
+markerB.visible = false; markerB.renderOrder = 999;
+measureGroup.add(markerA, markerB);
+
+const directLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+const directLine = new THREE.Line(
+  directLineGeo,
+  new THREE.LineBasicMaterial({ color: 0x4fc3f7, depthTest: false })
+);
+directLine.visible = false; directLine.renderOrder = 998;
+measureGroup.add(directLine);
+
+const guideLineGeo = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(),
+]);
+const guideLineMat = new THREE.LineDashedMaterial({
+  color: 0xffca28, dashSize: 0.5, gapSize: 0.3, depthTest: false,
+});
+const guideLine = new THREE.Line(guideLineGeo, guideLineMat);
+guideLine.visible = false; guideLine.renderOrder = 997;
+measureGroup.add(guideLine);
+
+// ---- Colour LUTs (linear-sRGB bytes for Three r160) -----------------------
+const GREY_BYTES = [110, 110, 110];
+{
+  const c = new THREE.Color(0x6e6e6e);
+  GREY_BYTES[0] = c.r * 255; GREY_BYTES[1] = c.g * 255; GREY_BYTES[2] = c.b * 255;
+}
+const SRGB_LUT = new Float32Array(256);
+for (let v = 0; v < 256; v++) {
+  const s = v / 255;
+  SRGB_LUT[v] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+const LUT_BINS = 1023;
+function buildRampLUT(stops) {
+  const lut = new Uint8Array((LUT_BINS + 1) * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i <= LUT_BINS; i++) {
+    const t = i / LUT_BINS;
+    let a = stops[0], b = stops[stops.length - 1];
+    for (let s = 0; s < stops.length - 1; s++) {
+      if (t >= stops[s][0] && t <= stops[s + 1][0]) { a = stops[s]; b = stops[s + 1]; break; }
+    }
+    const f = b[0] === a[0] ? 0 : (t - a[0]) / (b[0] - a[0]);
+    c.setRGB(
+      a[1][0] + (b[1][0] - a[1][0]) * f,
+      a[1][1] + (b[1][1] - a[1][1]) * f,
+      a[1][2] + (b[1][2] - a[1][2]) * f,
+      THREE.SRGBColorSpace
+    );
+    lut[i * 3] = c.r * 255; lut[i * 3 + 1] = c.g * 255; lut[i * 3 + 2] = c.b * 255;
+  }
+  return lut;
+}
+
+const WIDTH_LUT = buildRampLUT([[0, [1, 0.31, 0.31]], [0.5, [1, 1, 1]], [1, [0.1, 0.25, 0.56]]]);
+const VERT_LUT = buildRampLUT([[0, [0, 0.9, 1]], [0.5, [0.5, 1, 0.69]], [1, [1, 0.31, 0.31]]]);
+const ELEV_LUT = buildRampLUT([
+  [0.0, [0.18, 0.23, 0.55]],
+  [0.33, [0.13, 0.68, 0.67]],
+  [0.67, [0.95, 0.78, 0.25]],
+  [1.0, [0.92, 0.30, 0.24]],
+]);
+const FRAME_LUT = buildRampLUT([
+  [0.0, [0.27, 0.05, 0.45]],
+  [0.35, [0.16, 0.47, 0.60]],
+  [0.7, [0.28, 0.78, 0.44]],
+  [1.0, [0.99, 0.91, 0.15]],
+]);
+const INTENSITY_LUT = new Uint8Array(256 * 3);
+{
+  const c = new THREE.Color();
+  for (let v = 0; v < 256; v++) {
+    c.setRGB(v / 255, v / 255, v / 255, THREE.SRGBColorSpace);
+    INTENSITY_LUT[v * 3] = c.r * 255;
+    INTENSITY_LUT[v * 3 + 1] = c.g * 255;
+    INTENSITY_LUT[v * 3 + 2] = c.b * 255;
+  }
+}
+
+const MODE_LABELS = {
+  class: 'Classification',
+  rgb: 'Photographic colour (RGB)',
+  width: 'Sidewalk clear width (m)',
+  vert: 'Verticality (0-1)',
+  intensity: 'Laser intensity (greyscale)',
+  frame: 'Capture keyframe (streaming time)',
+  elevation: 'Relative elevation (Z)',
+};
 const MODE_HINTS = {
-  rgb: 'Colour from scanner photographs; accuracy depends on lighting.',
-  class: 'Class codes from IFP sidewalk analysis; filter classes below.',
-  width: 'Usable clear width in metres (aggregated along the sidewalk axis); grey = not computed for that point.',
-  vert: '0 = horizontal surface, 1 = vertical; good for spotting kerbs, walls and obstacles; grey = not computed.',
-  intensity: 'Near-infrared laser return strength; a reliable greyscale view of the scene.',
+  rgb: 'Photographic colour per point; appearance depends on lighting and camera exposure.',
+  class: 'Per-point semantic classification; toggle individual classes below.',
+  width: 'Usable clear width in metres along the sidewalk axis (red <= 1.5 m, blue >= 2.5 m); grey = not computed.',
+  vert: '0 = horizontal ground, 1 = vertical walls/kerbs/obstacles; grey = not computed.',
+  intensity: 'Near-infrared laser return strength (percentile-stretched 0-255); invariant to daylight shadows.',
+  frame: 'Keyframe index along the monocular RGB video sequence (purple = start, yellow = end); highlights streaming trajectory drift.',
+  elevation: 'Relative height Z above the local dataset floor (clipped to p2-p98 for contrast).',
 };
 
+// ---- Active state ---------------------------------------------------------
+let catalog = null;
+let activeId = null;
+let state = null;
+let loadAbort = null;
+
+// ---- Camera animation & bounds --------------------------------------------
+const reducedMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+let camAnim = null;
+
+function cancelCameraAnim() {
+  if (!camAnim) return;
+  camAnim = null;
+  controls.enableDamping = true;
+}
+controls.addEventListener('start', cancelCameraAnim);
+
+function animateCameraTo(endPos, endTarget, durationMs = 460) {
+  if (reducedMotionMQ.matches || durationMs <= 0) {
+    cancelCameraAnim();
+    camera.position.copy(endPos);
+    controls.target.copy(endTarget);
+    controls.update();
+    return;
+  }
+  controls.enableDamping = false;
+  camAnim = {
+    t0: performance.now(),
+    dur: durationMs,
+    startPos: camera.position.clone(),
+    endPos: endPos.clone(),
+    startTarget: controls.target.clone(),
+    endTarget: endTarget.clone(),
+  };
+}
+
+function stepCameraAnim(now) {
+  if (!camAnim) return;
+  const u = Math.min(1, (now - camAnim.t0) / camAnim.dur);
+  const ease = 1 - Math.pow(1 - u, 3);
+  camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+  controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+  controls.update();
+  if (u >= 1) cancelCameraAnim();
+}
+
+function enforceCameraBounds() {
+  if (!state) return;
+  const { lo, hi, radius, manifest } = state;
+  const pad = radius * 0.55;
+  controls.target.x = THREE.MathUtils.clamp(controls.target.x, lo.x - pad, hi.x + pad);
+  controls.target.y = THREE.MathUtils.clamp(controls.target.y, lo.y - pad, hi.y + pad);
+  controls.target.z = THREE.MathUtils.clamp(controls.target.z, lo.z - 2, hi.z + pad);
+  const floorZ = lo.z - (manifest.metric_scale ? 1.0 : radius * 0.05);
+  if (camera.position.z < floorZ) camera.position.z = floorZ;
+}
+
+function syncFrustum() {
+  if (!state) return;
+  const d = camera.position.distanceTo(controls.target);
+  const minNear = state.manifest.metric_scale ? 0.05 : Math.max(state.radius * 0.001, 0.002);
+  const near = THREE.MathUtils.clamp(d * 0.005, minNear, Math.max(state.radius * 0.05, minNear));
+  const far = Math.max(d + state.radius * 3.5, state.radius * 6, 100);
+  if (Math.abs(near - camera.near) / camera.near > 0.1 || Math.abs(far - camera.far) / camera.far > 0.1) {
+    camera.near = near;
+    camera.far = far;
+    camera.updateProjectionMatrix();
+  }
+}
+
+function updatePointSize() {
+  const val = Number(document.getElementById('psize').value);
+  document.getElementById('psizeVal').textContent = String(val);
+  if (!state) return;
+  const base = state.manifest.metric_scale
+    ? Math.max(Math.min(state.radius * 0.0022, 0.9), 0.05)
+    : Math.max(state.radius * 0.0022, 0.003);
+  mat.size = base * (val / 3);
+}
+
+// ---- Corridor PCA & camera presets ----------------------------------------
+function computeCorridorStats(pos, cls, n, manifest, lo, hi, centre, radius) {
+  const step = Math.max(1, Math.floor(n / 20000));
+  let mx = 0, my = 0, cnt = 0;
+  for (let i = 0; i < n; i += step) {
+    mx += pos[i * 3]; my += pos[i * 3 + 1]; cnt++;
+  }
+  mx /= Math.max(cnt, 1); my /= Math.max(cnt, 1);
+
+  let cxx = 0, cyy = 0, cxy = 0;
+  for (let i = 0; i < n; i += step) {
+    const dx = pos[i * 3] - mx, dy = pos[i * 3 + 1] - my;
+    cxx += dx * dx; cyy += dy * dy; cxy += dx * dy;
+  }
+  const theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+  const axis = new THREE.Vector3(Math.cos(theta), Math.sin(theta), 0);
+
+  const projs = [];
+  for (let i = 0; i < n; i += step) {
+    projs.push((pos[i * 3] - mx) * axis.x + (pos[i * 3 + 1] - my) * axis.y);
+  }
+  projs.sort((a, b) => a - b);
+  const p20 = projs[Math.floor(projs.length * 0.2)] ?? -radius * 0.4;
+  const p80 = projs[Math.floor(projs.length * 0.8)] ?? radius * 0.4;
+  const corridorLen = Math.max(p80 - p20, radius * 0.2);
+
+  // For circular 500 m buffer, start near the centre (Chapeltown Cohousing); for corridors, start at p25
+  const isBuffer = !!manifest.metrics?.capture_details?.clip_circle;
+  const startOffset = isBuffer ? 0 : (p20 + corridorLen * 0.15);
+  const eyeStart = new THREE.Vector2(mx + axis.x * startOffset, my + axis.y * startOffset);
+
+  const groundClassIds = new Set();
+  for (const [id, info] of Object.entries(manifest.classes || {})) {
+    if (/sidewalk|footway|pavement|road|ground|carriageway/i.test(info.name)) {
+      groundClassIds.add(Number(id));
+    }
+  }
+  const searchR = manifest.metric_scale ? Math.min(18, radius * 0.18) : radius * 0.18;
+  const searchR2 = searchR * searchR;
+  const groundZs = [];
+  const allZs = [];
+  for (let i = 0; i < n; i += step) {
+    const dx = pos[i * 3] - eyeStart.x, dy = pos[i * 3 + 1] - eyeStart.y;
+    if (dx * dx + dy * dy <= searchR2) {
+      const z = pos[i * 3 + 2];
+      allZs.push(z);
+      if (groundClassIds.has(cls[i])) groundZs.push(z);
+    }
+  }
+  let localGroundZ = lo.z;
+  if (groundZs.length >= 25) {
+    groundZs.sort((a, b) => a - b);
+    localGroundZ = groundZs[Math.floor(groundZs.length * 0.5)];
+  } else if (allZs.length > 0) {
+    allZs.sort((a, b) => a - b);
+    localGroundZ = allZs[Math.floor(allZs.length * 0.15)];
+  }
+
+  return { axis, eyeStart, localGroundZ, corridorLen };
+}
+
+function setCameraPreset(preset, instant = false) {
+  if (!state) return;
+  const { centre, radius, lo, hi, corridor, manifest } = state;
+  const extX = Math.max(hi.x - lo.x, 1e-3);
+  const extY = Math.max(hi.y - lo.y, 1e-3);
+  const extZ = Math.max(hi.z - lo.z, 1e-3);
+  const dur = instant ? 0 : 460;
+
+  if (preset === 'iso' || preset === 'reset') {
+    const pos = new THREE.Vector3(
+      centre.x - radius * 0.72,
+      centre.y - radius * 1.22,
+      centre.z + radius * 0.92
+    );
+    animateCameraTo(pos, centre, dur);
+    if (!instant) announce('Isometric overview');
+  } else if (preset === 'plan') {
+    const vHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5);
+    const hHalf = vHalf * camera.aspect;
+    const h = Math.max((extY * 0.58) / vHalf, (extX * 0.58) / hHalf, radius * 1.1);
+    // Tiny -Y offset prevents Z-up nadir gimbal lock and keeps +Y (North) facing up
+    const eps = Math.max(h * 1e-4, 1e-3);
+    const pos = new THREE.Vector3(centre.x, centre.y - eps, centre.z + h);
+    animateCameraTo(pos, centre, dur);
+    if (!instant) announce('Top-down plan view');
+  } else if (preset === 'street') {
+    const eyeH = manifest.metric_scale ? 1.7 : Math.max(extZ * 0.22, 0.08);
+    const lookDist = manifest.metric_scale
+      ? Math.min(22, Math.max(corridor.corridorLen * 0.22, 8))
+      : radius * 0.38;
+    const eyePos = new THREE.Vector3(corridor.eyeStart.x, corridor.eyeStart.y, corridor.localGroundZ + eyeH);
+    const target = eyePos.clone()
+      .addScaledVector(corridor.axis, lookDist)
+      .add(new THREE.Vector3(0, 0, -0.1 * eyeH));
+    animateCameraTo(eyePos, target, dur);
+    if (!instant) announce('Street-level eye view');
+  }
+}
+
+function alignNorth() {
+  if (!state) return;
+  const off = camera.position.clone().sub(controls.target);
+  const r = off.length();
+  const horiz = Math.hypot(off.x, off.y);
+  const nextOff = new THREE.Vector3(0, -Math.max(horiz, r * 1e-4), off.z);
+  animateCameraTo(controls.target.clone().add(nextOff), controls.target, 380);
+  announce(state.manifest.georeferenced_north ? 'Aligned North up' : 'Aligned +Y up');
+}
+
+// ---- Zero-allocation screen-space point picker ----------------------------
+const _mvp = new THREE.Matrix4();
+function pickPointAtScreen(clientX, clientY, { tightPx = 8, loosePx = 18 } = {}) {
+  if (!state || !pointsObj || !pointsObj.visible) return null;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const halfW = rect.width * 0.5;
+  const halfH = rect.height * 0.5;
+  if (halfW <= 0 || halfH <= 0) return null;
+
+  const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+  const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+  camera.updateMatrixWorld();
+  _mvp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const e = _mvp.elements;
+  const e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3];
+  const e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7];
+  const e8 = e[8], e9 = e[9], e10 = e[10], e11 = e[11];
+  const e12 = e[12], e13 = e[13], e14 = e[14], e15 = e[15];
+
+  const { pos, indexSel, drawCount } = state;
+  const tightSq = tightPx * tightPx;
+  const looseSq = loosePx * loosePx;
+
+  let bestTightIdx = -1, bestTightZ = Infinity, bestTightD2 = Infinity;
+  let bestLooseIdx = -1, bestLooseD2 = Infinity;
+
+  for (let k = 0; k < drawCount; k++) {
+    const i = indexSel[k];
+    const p3 = i * 3;
+    const x = pos[p3], y = pos[p3 + 1], z = pos[p3 + 2];
+
+    const cw = e3 * x + e7 * y + e11 * z + e15;
+    if (cw <= 0) continue;
+    const invW = 1 / cw;
+
+    const dx = ((e0 * x + e4 * y + e8 * z + e12) * invW - nx) * halfW;
+    if (dx > loosePx || dx < -loosePx) continue;
+    const dy = ((e1 * x + e5 * y + e9 * z + e13) * invW - ny) * halfH;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > looseSq) continue;
+
+    const cz = (e2 * x + e6 * y + e10 * z + e14) * invW;
+    if (cz < -1 || cz > 1) continue;
+
+    if (d2 <= tightSq) {
+      if (cz < bestTightZ - 1e-6 || (Math.abs(cz - bestTightZ) <= 1e-6 && d2 < bestTightD2)) {
+        bestTightZ = cz; bestTightD2 = d2; bestTightIdx = i;
+      }
+    } else if (d2 < bestLooseD2) {
+      bestLooseD2 = d2; bestLooseIdx = i;
+    }
+  }
+
+  const win = bestTightIdx !== -1 ? bestTightIdx : bestLooseIdx;
+  if (win === -1) return null;
+  return {
+    point: new THREE.Vector3(pos[win * 3], pos[win * 3 + 1], pos[win * 3 + 2]),
+    index: win,
+  };
+}
+
+// ---- 2-Point Distance & Slope Measurement Tool ----------------------------
+let measureActive = false;
+let ptA = null;
+let ptB = null;
+const measureBtn = document.getElementById('measureBtn');
+const measureCard = document.getElementById('measureCard');
+const measureState = document.getElementById('measureState');
+const measureWarn = document.getElementById('measureWarn');
+const measureReadout = document.getElementById('measureReadout');
+const measureGuidance = document.getElementById('measureGuidance');
+const pinA = document.getElementById('pinA');
+const pinB = document.getElementById('pinB');
+
+function clearMeasurement() {
+  ptA = null;
+  ptB = null;
+  markerA.visible = false;
+  markerB.visible = false;
+  directLine.visible = false;
+  guideLine.visible = false;
+  pinA.hidden = true;
+  pinB.hidden = true;
+  measureReadout.hidden = true;
+  measureReadout.textContent = '';
+  measureGuidance.textContent = '';
+  measureState.textContent = 'Click point A on cloud';
+}
+
+function setMeasureMode(on) {
+  measureActive = on;
+  measureBtn.setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('measuring', on);
+  measureCard.hidden = !on;
+  if (on) {
+    // On narrow mobile screens, collapse the inspector so #measureCard and #panel never overlap
+    if (window.innerWidth <= 680 && !panel.classList.contains('collapsed')) {
+      togglePanel(true);
+    }
+    measureWarn.hidden = !state || state.manifest.metric_scale;
+    if (!ptA) measureState.textContent = 'Click point A on cloud';
+    announce('Measurement mode active. Click two points on the point cloud.');
+  } else {
+    clearMeasurement();
+    announce('Measurement mode exited.');
+  }
+}
+
+function formatMetricLen(val) {
+  return Math.abs(val) < 1 ? `${(val * 100).toFixed(1)} cm` : `${val.toFixed(2)} m`;
+}
+
+function updateMeasurementUI() {
+  measureWarn.hidden = !state || state.manifest.metric_scale;
+  if (!ptA) {
+    measureState.textContent = 'Click point A on cloud';
+    measureReadout.hidden = true;
+    measureGuidance.textContent = '';
+    return;
+  }
+  markerA.position.copy(ptA);
+  markerA.visible = true;
+  if (!ptB) {
+    measureState.textContent = 'Click point B on cloud';
+    measureReadout.hidden = true;
+    measureGuidance.textContent = '';
+    return;
+  }
+
+  markerB.position.copy(ptB);
+  markerB.visible = true;
+
+  const dPos = directLineGeo.attributes.position;
+  dPos.setXYZ(0, ptA.x, ptA.y, ptA.z);
+  dPos.setXYZ(1, ptB.x, ptB.y, ptB.z);
+  dPos.needsUpdate = true;
+  directLine.visible = true;
+
+  const corner = new THREE.Vector3(ptB.x, ptB.y, ptA.z);
+  const gPos = guideLineGeo.attributes.position;
+  gPos.setXYZ(0, ptA.x, ptA.y, ptA.z);
+  gPos.setXYZ(1, corner.x, corner.y, corner.z);
+  gPos.setXYZ(2, ptB.x, ptB.y, ptB.z);
+  gPos.needsUpdate = true;
+  const d3 = ptA.distanceTo(ptB);
+  guideLineMat.dashSize = Math.max(d3 * 0.035, 0.02);
+  guideLineMat.gapSize = Math.max(d3 * 0.025, 0.015);
+  guideLine.computeLineDistances();
+  guideLine.visible = true;
+
+  const dx = ptB.x - ptA.x, dy = ptB.y - ptA.y, dz = ptB.z - ptA.z;
+  const horiz = Math.hypot(dx, dy);
+  const slopePct = horiz > 1e-5 ? (Math.abs(dz) / horiz) * 100 : Infinity;
+  const ratioStr = Math.abs(dz) > 1e-5 && horiz > 1e-5 ? `1:${Math.max(1, Math.round(horiz / Math.abs(dz)))}` : 'flat';
+  const metric = state?.manifest.metric_scale;
+
+  measureState.textContent = 'Click again for new point A';
+  measureReadout.textContent = '';
+  measureReadout.hidden = false;
+
+  const items = metric
+    ? [
+        ['Horizontal', formatMetricLen(horiz)],
+        ['Vertical ΔZ', `${dz >= 0 ? '+' : '−'}${formatMetricLen(Math.abs(dz))}`],
+        ['3D Distance', formatMetricLen(d3)],
+        ['Slope / Grade', Number.isFinite(slopePct) ? `${slopePct.toFixed(1)}% (${ratioStr})` : 'Vertical'],
+      ]
+    : [
+        ['Horizontal', `${horiz.toFixed(3)} units`],
+        ['Vertical ΔZ', `${dz >= 0 ? '+' : ''}${dz.toFixed(3)} units`],
+        ['3D Distance', `${d3.toFixed(3)} units`],
+        ['Approx. Slope', Number.isFinite(slopePct) ? `${slopePct.toFixed(1)}%` : 'Vertical'],
+      ];
+  for (const [k, v] of items) {
+    const card = el('div', 'kpi');
+    card.appendChild(el('div', 'k', k));
+    card.appendChild(el('div', 'v', v));
+    measureReadout.appendChild(card);
+  }
+
+  measureGuidance.textContent = '';
+  if (metric) {
+    if (horiz >= 0.3) {
+      let cls = 'ok', txt = 'Gentle / crossfall (≤ 2%)';
+      if (slopePct > 8.33) { cls = 'err'; txt = 'Exceeds ADA / LTN 1/20 max ramp (8.3%)'; }
+      else if (slopePct > 5.0) { cls = 'warn'; txt = 'Ramp gradient (5–8.3%, ADA max 1:12)'; }
+      else if (slopePct > 2.0) { cls = 'ok'; txt = 'Accessible gradient (≤ 5% LTN 1/20)'; }
+      measureGuidance.appendChild(el('div', `badge ${cls}`, txt));
+    }
+    if (horiz >= 0.3 && horiz <= 5.0 && slopePct < 15) {
+      let wNote = '≥ 2.0 m desirable clear width (ATE / CROW)';
+      if (horiz < 1.0) wNote = '< 1.0 m critical bottleneck (fails wheelchair clearance)';
+      else if (horiz < 1.5) wNote = '1.0–1.5 m constrained width (below ATE 1.5 m)';
+      else if (horiz < 2.0) wNote = '1.5–2.0 m minimum footway width';
+      measureGuidance.appendChild(el('p', 'sub', wNote));
+    }
+    announce(`Measured ${formatMetricLen(horiz)} horizontal, ${slopePct.toFixed(1)} percent slope.`);
+  } else {
+    measureGuidance.appendChild(el('p', 'sub', 'Slope assumes level Z-axis; calibrate scale before compliance checks.'));
+    announce(`Measured ${horiz.toFixed(3)} arbitrary units.`);
+  }
+}
+
+const _projTmp = new THREE.Vector3();
+function updateMeasureVisuals() {
+  if (markerA.visible) {
+    markerA.scale.setScalar(camera.position.distanceTo(markerA.position) * 0.011);
+    _projTmp.copy(markerA.position).project(camera);
+    if (_projTmp.z <= 1) {
+      pinA.hidden = false;
+      pinA.style.left = `${(_projTmp.x * 0.5 + 0.5) * innerWidth}px`;
+      pinA.style.top = `${(-_projTmp.y * 0.5 + 0.5) * innerHeight}px`;
+    } else pinA.hidden = true;
+  }
+  if (markerB.visible) {
+    markerB.scale.setScalar(camera.position.distanceTo(markerB.position) * 0.011);
+    _projTmp.copy(markerB.position).project(camera);
+    if (_projTmp.z <= 1) {
+      pinB.hidden = false;
+      pinB.style.left = `${(_projTmp.x * 0.5 + 0.5) * innerWidth}px`;
+      pinB.style.top = `${(-_projTmp.y * 0.5 + 0.5) * innerHeight}px`;
+    } else pinB.hidden = true;
+  }
+}
+
+// Pointer drag disambiguation + single-click measure + double-click focus
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  renderer.domElement.focus({ preventScroll: true });
+  downPos = { x: e.clientX, y: e.clientY, button: e.button };
+});
+
+renderer.domElement.addEventListener('click', (e) => {
+  if (!measureActive || !downPos || downPos.button !== 0) return;
+  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+  const hit = pickPointAtScreen(e.clientX, e.clientY);
+  if (!hit) { announce('No point under cursor'); return; }
+  if (!ptA || ptB) {
+    ptA = hit.point;
+    ptB = null;
+    markerB.visible = false;
+    directLine.visible = false;
+    guideLine.visible = false;
+    pinB.hidden = true;
+  } else {
+    ptB = hit.point;
+  }
+  updateMeasurementUI();
+});
+
+renderer.domElement.addEventListener('dblclick', (e) => {
+  if (measureActive || !state) return;
+  if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+  const hit = pickPointAtScreen(e.clientX, e.clientY);
+  if (!hit) return;
+  const off = camera.position.clone().sub(controls.target);
+  const curDist = off.length();
+  const closeDist = state.manifest.metric_scale ? 14 : Math.max(state.radius * 0.25, 0.5);
+  const nextDist = Math.min(curDist, Math.max(state.radius * 0.22, closeDist));
+  const nextPos = hit.point.clone().addScaledVector(off.normalize(), nextDist);
+  animateCameraTo(nextPos, hit.point, 420);
+
+  focusRing.position.copy(hit.point);
+  focusRing.scale.setScalar(Math.max(nextDist * 0.025, 0.05));
+  focusRing.lookAt(nextPos);
+  focusRing.visible = true;
+  focusRingUntil = performance.now() + 700;
+  announce('Focused camera on clicked point');
+});
+
+// ---- Keyboard street-level navigation & shortcuts -------------------------
+const keysDown = new Set();
+const WORLD_UP = new THREE.Vector3(0, 0, 1);
+const _fwd = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _move = new THREE.Vector3();
+const _camUp = new THREE.Vector3();
+
+function isTextOrFormTarget(t) {
+  return !!t?.closest('input, select, textarea, [contenteditable="true"]');
+}
+function shouldIgnoreArrows(t) {
+  return !!t?.closest('input, select, textarea, button, summary, a, [role="toolbar"], [contenteditable="true"]');
+}
+function isModalOpen() {
+  return !!document.querySelector('dialog[open]');
+}
+
+const panel = document.getElementById('panel');
+const panelToggle = document.getElementById('panelToggle');
+function togglePanel(forceCollapsed = null) {
+  const nextCollapsed = forceCollapsed !== null ? forceCollapsed : !panel.classList.contains('collapsed');
+  if (nextCollapsed && panel.contains(document.activeElement)) {
+    panelToggle.focus();
+  }
+  panel.classList.toggle('collapsed', nextCollapsed);
+  panel.inert = nextCollapsed;
+  panelToggle.setAttribute('aria-expanded', String(!nextCollapsed));
+  announce(nextCollapsed ? 'Inspector panel collapsed' : 'Inspector panel expanded');
+}
+panelToggle.addEventListener('click', () => togglePanel());
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || isModalOpen() || isTextOrFormTarget(e.target)) return;
+  if (e.key === 'Escape' && measureActive) {
+    if (ptA) clearMeasurement();
+    else setMeasureMode(false);
+    return;
+  }
+  const navCodes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'];
+  const arrowCodes = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  if (navCodes.includes(e.code) || (arrowCodes.includes(e.code) && !shouldIgnoreArrows(e.target))) {
+    keysDown.add(e.code);
+    if (arrowCodes.includes(e.code)) e.preventDefault();
+    return;
+  }
+  if (e.repeat) return;
+  if (e.key === '1') setCameraPreset('iso');
+  else if (e.key === '2') setCameraPreset('plan');
+  else if (e.key === '3') setCameraPreset('street');
+  else if (e.key === '4' || e.code === 'KeyR') setCameraPreset('reset');
+  else if (e.code === 'KeyM') setMeasureMode(!measureActive);
+  else if (e.code === 'KeyH') togglePanel();
+});
+window.addEventListener('keyup', (e) => { keysDown.delete(e.code); });
+window.addEventListener('blur', () => { keysDown.clear(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) keysDown.clear(); });
+
+function applyKeyboardNav(dt) {
+  if (!state || keysDown.size === 0) return;
+  const fwdIn = (keysDown.has('KeyW') || keysDown.has('ArrowUp') ? 1 : 0)
+              - (keysDown.has('KeyS') || keysDown.has('ArrowDown') ? 1 : 0);
+  const strIn = (keysDown.has('KeyD') || keysDown.has('ArrowRight') ? 1 : 0)
+              - (keysDown.has('KeyA') || keysDown.has('ArrowLeft') ? 1 : 0);
+  const upIn  = (keysDown.has('KeyE') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0);
+  if (!fwdIn && !strIn && !upIn) return;
+
+  cancelCameraAnim();
+  camera.getWorldDirection(_fwd);
+  _fwd.z = 0;
+  if (_fwd.lengthSq() < 1e-6) {
+    _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    _fwd.set(_camUp.x, _camUp.y, 0);
+  }
+  _fwd.normalize();
+  _right.crossVectors(_fwd, WORLD_UP).normalize();
+
+  _move.set(0, 0, 0)
+    .addScaledVector(_fwd, fwdIn)
+    .addScaledVector(_right, strIn)
+    .addScaledVector(WORLD_UP, upIn);
+  if (_move.lengthSq() > 1) _move.normalize();
+
+  const dist = camera.position.distanceTo(controls.target);
+  const minSpeed = state.manifest.metric_scale ? 2.5 : state.radius * 0.08;
+  const maxSpeed = state.radius * 0.45;
+  const boost = (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight')) ? 3.5 : 1.0;
+  const speed = THREE.MathUtils.clamp(dist * 0.45, minSpeed, maxSpeed) * boost;
+
+  _move.multiplyScalar(speed * dt);
+  camera.position.add(_move);
+  controls.target.add(_move);
+  enforceCameraBounds();
+}
+
+// Toolbar roving-tabindex fallback when focusgroup is not supported natively
+const navToolbar = document.getElementById('navToolbar');
+if (!('focusGroup' in HTMLElement.prototype)) {
+  const items = [...navToolbar.querySelectorAll('button')];
+  items.forEach((b, idx) => { b.tabIndex = idx === 0 ? 0 : -1; });
+  navToolbar.addEventListener('focusin', ({ target }) => {
+    if (items.includes(target)) {
+      items.forEach((b) => { b.tabIndex = b === target ? 0 : -1; });
+    }
+  });
+  navToolbar.addEventListener('keydown', (e) => {
+    const cur = items.indexOf(document.activeElement);
+    if (cur === -1) return;
+    const rtl = getComputedStyle(navToolbar).direction === 'rtl';
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (cur + (rtl ? -1 : 1) + items.length) % items.length;
+    else if (e.key === 'ArrowLeft') next = (cur + (rtl ? 1 : -1) + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    if (next !== -1) {
+      e.preventDefault();
+      items[cur].tabIndex = -1;
+      items[next].tabIndex = 0;
+      items[next].focus();
+    }
+  });
+}
+
+// ---- Dynamic Scale Bar & Z-Up Compass Triad -------------------------------
+const scaleLabel = document.getElementById('scaleLabel');
+const scaleBarLine = document.getElementById('scaleBarLine');
+const compassSvg = document.getElementById('compassSvg');
+const compassBtn = document.getElementById('compassBtn');
+const NICE_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+let lastScaleKey = '';
+
+// Pre-build reusable SVG triad elements (zero per-frame DOM creation)
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const triadAxes = [
+  { key: 'x', vec: new THREE.Vector3(1, 0, 0), color: '#ef5350', label: 'E' },
+  { key: 'y', vec: new THREE.Vector3(0, 1, 0), color: '#2dd4a7', label: 'N' },
+  { key: 'z', vec: new THREE.Vector3(0, 0, 1), color: '#4fc3f7', label: 'Z' },
+];
+const triadNodes = triadAxes.map((ax) => {
+  const g = document.createElementNS(SVG_NS, 'g');
+  const line = document.createElementNS(SVG_NS, 'line');
+  line.setAttribute('x1', '0'); line.setAttribute('y1', '0');
+  line.setAttribute('stroke', ax.color); line.setAttribute('stroke-width', '2');
+  line.setAttribute('stroke-linecap', 'round');
+  const txt = document.createElementNS(SVG_NS, 'text');
+  txt.setAttribute('fill', ax.color);
+  txt.setAttribute('font-size', '8.5');
+  txt.setAttribute('font-weight', '700');
+  txt.setAttribute('text-anchor', 'middle');
+  txt.setAttribute('dominant-baseline', 'central');
+  txt.textContent = ax.label;
+  g.append(line, txt);
+  compassSvg.appendChild(g);
+  return { ax, g, line, txt, tmp: new THREE.Vector3() };
+});
+const _invQuat = new THREE.Quaternion();
+
+function updateHud() {
+  if (!state) return;
+  // Scale bar
+  if (!state.manifest.metric_scale) {
+    if (lastScaleKey !== 'nonmetric') {
+      scaleLabel.textContent = 'Up-to-scale (not metric)';
+      scaleBarLine.style.display = 'none';
+      lastScaleKey = 'nonmetric';
+    }
+  } else {
+    const dist = camera.position.distanceTo(controls.target);
+    const h = renderer.domElement.clientHeight || innerHeight;
+    const mPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)) / h;
+    const targetM = mPerPx * 92;
+    const niceM = NICE_STEPS.find((v) => v >= targetM) || NICE_STEPS[NICE_STEPS.length - 1];
+    const barPx = Math.max(24, Math.min(140, Math.round(niceM / Math.max(mPerPx, 1e-6))));
+    const lbl = niceM >= 1000 ? `${niceM / 1000} km` : (niceM < 1 ? `${Math.round(niceM * 100)} cm` : `${niceM} m`);
+    const key = `${lbl}:${barPx}`;
+    if (key !== lastScaleKey) {
+      scaleLabel.textContent = lbl;
+      scaleBarLine.style.display = 'block';
+      scaleBarLine.style.width = `${barPx}px`;
+      lastScaleKey = key;
+    }
+  }
+
+  // Z-up orientation triad
+  _invQuat.copy(camera.quaternion).invert();
+  for (const n of triadNodes) {
+    n.tmp.copy(n.ax.vec).applyQuaternion(_invQuat);
+  }
+  const sorted = [...triadNodes].sort((a, b) => a.tmp.z - b.tmp.z);
+  for (const n of sorted) {
+    const px = n.tmp.x * 16;
+    const py = -n.tmp.y * 16;
+    n.line.setAttribute('x2', px.toFixed(1));
+    n.line.setAttribute('y2', py.toFixed(1));
+    n.txt.setAttribute('x', (n.tmp.x * 21.5).toFixed(1));
+    n.txt.setAttribute('y', (-n.tmp.y * 21.5).toFixed(1));
+    compassSvg.appendChild(n.g);
+  }
+}
+
+// ---- Buffer rebuild (FIXED: colour indexed by original vertex i) ----------
+function rebuildBuffers() {
+  if (!state) return;
+  const { n, pos, rgb, cls, scalar, width, vert, colorSel, indexSel, idxAttr, colAttr, geometry, classBytes, currentFilter, zMin, zSpan } = state;
+  const mode = document.getElementById('mode').value;
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    if (currentFilter && !currentFilter.has(cls[i])) continue;
+    indexSel[m] = i;
+    // CRITICAL: geometry.setIndex(idxAttr) indexes BOTH position and color by vertex i
+    const o = i * 3;
+    if (mode === 'rgb') {
+      colorSel[o] = SRGB_LUT[rgb[o]] * 255;
+      colorSel[o + 1] = SRGB_LUT[rgb[o + 1]] * 255;
+      colorSel[o + 2] = SRGB_LUT[rgb[o + 2]] * 255;
+    } else if (mode === 'class') {
+      const s = cls[i] * 3;
+      colorSel[o] = classBytes[s];
+      colorSel[o + 1] = classBytes[s + 1];
+      colorSel[o + 2] = classBytes[s + 2];
+    } else if (mode === 'width') {
+      if (Number.isFinite(width[i])) {
+        const s = Math.round(THREE.MathUtils.clamp((width[i] - 1.5) / 1.0, 0, 1) * LUT_BINS) * 3;
+        colorSel[o] = WIDTH_LUT[s]; colorSel[o + 1] = WIDTH_LUT[s + 1]; colorSel[o + 2] = WIDTH_LUT[s + 2];
+      } else {
+        colorSel[o] = GREY_BYTES[0]; colorSel[o + 1] = GREY_BYTES[1]; colorSel[o + 2] = GREY_BYTES[2];
+      }
+    } else if (mode === 'vert') {
+      if (Number.isFinite(vert[i])) {
+        const s = Math.round(THREE.MathUtils.clamp(vert[i], 0, 1) * LUT_BINS) * 3;
+        colorSel[o] = VERT_LUT[s]; colorSel[o + 1] = VERT_LUT[s + 1]; colorSel[o + 2] = VERT_LUT[s + 2];
+      } else {
+        colorSel[o] = GREY_BYTES[0]; colorSel[o + 1] = GREY_BYTES[1]; colorSel[o + 2] = GREY_BYTES[2];
+      }
+    } else if (mode === 'intensity') {
+      const s = scalar[i] * 3;
+      colorSel[o] = INTENSITY_LUT[s]; colorSel[o + 1] = INTENSITY_LUT[s + 1]; colorSel[o + 2] = INTENSITY_LUT[s + 2];
+    } else if (mode === 'frame') {
+      const s = Math.round((scalar[i] / 255) * LUT_BINS) * 3;
+      colorSel[o] = FRAME_LUT[s]; colorSel[o + 1] = FRAME_LUT[s + 1]; colorSel[o + 2] = FRAME_LUT[s + 2];
+    } else {
+      const t = THREE.MathUtils.clamp((pos[o + 2] - zMin) / zSpan, 0, 1);
+      const s = Math.round(t * LUT_BINS) * 3;
+      colorSel[o] = ELEV_LUT[s]; colorSel[o + 1] = ELEV_LUT[s + 1]; colorSel[o + 2] = ELEV_LUT[s + 2];
+    }
+    m++;
+  }
+  state.drawCount = m;
+  idxAttr.needsUpdate = true;
+  colAttr.needsUpdate = true;
+  geometry.setDrawRange(0, m);
+  if (pointsObj) pointsObj.visible = m > 0;
+  document.getElementById('countShown').textContent =
+    `${m.toLocaleString()} of ${n.toLocaleString()} loaded points shown (${state.manifest.full_point_count.toLocaleString()} raw)`;
+}
+
 function renderLegend() {
+  if (!state) return;
+  const { manifest, zMin, zMax } = state;
   const mode = document.getElementById('mode').value;
   const legend = document.getElementById('legend');
   legend.textContent = '';
   document.getElementById('modeHint').textContent = MODE_HINTS[mode] || '';
+
   if (mode === 'class') {
+    const shares = manifest.metrics?.class_shares || {};
     for (const [id, info] of Object.entries(manifest.classes)) {
-      const c = new THREE.Color(classColorHex(id));
       const row = el('div', 'row');
-      row.appendChild(swatch(`#${c.getHexString()}`));
+      row.appendChild(swatch(info.color || '#ffffff'));
       row.appendChild(el('span', null, info.name));
-      row.appendChild(el('span', 'count', info.count_sampled.toLocaleString()));
+      const pct = shares[id]?.pct !== undefined ? ` (${shares[id].pct}%)` : '';
+      row.appendChild(el('span', 'count', `${info.count_sampled.toLocaleString()}${pct}`));
       legend.appendChild(row);
     }
   } else if (mode === 'width') {
     legend.appendChild(ramp('linear-gradient(90deg, #ff5050, #ffffff, #1a3f8f)'));
-    const row = el('div', 'row');
-    row.appendChild(el('span', 'sub', '1.5 m (tight)'));
-    row.appendChild(el('span', 'sub', 'grey = no data'));
-    row.appendChild(el('span', 'sub', '2.5 m (wide)'));
+    const row = el('div', 'ramp-labels');
+    row.appendChild(el('span', null, '1.5 m (tight)'));
+    row.appendChild(el('span', null, 'grey = no data'));
+    row.appendChild(el('span', null, '2.5 m (wide)'));
     legend.appendChild(row);
   } else if (mode === 'vert') {
     legend.appendChild(ramp('linear-gradient(90deg, #00e5ff, #80ffb0, #ff5050)'));
-    const row = el('div', 'row');
-    row.appendChild(el('span', 'sub', '0 horizontal'));
-    row.appendChild(el('span', 'sub', 'grey = no data'));
-    row.appendChild(el('span', 'sub', '1 vertical'));
+    const row = el('div', 'ramp-labels');
+    row.appendChild(el('span', null, '0 horizontal'));
+    row.appendChild(el('span', null, 'grey = no data'));
+    row.appendChild(el('span', null, '1 vertical'));
     legend.appendChild(row);
   } else if (mode === 'intensity') {
-    legend.appendChild(ramp('linear-gradient(90deg, #000, #fff)'));
-    const row = el('div', 'row');
-    row.appendChild(el('span', 'sub', '0 weak'));
-    row.appendChild(el('span', 'sub', '255 strong'));
+    legend.appendChild(ramp('linear-gradient(90deg, #000000, #ffffff)'));
+    const row = el('div', 'ramp-labels');
+    row.appendChild(el('span', null, '0 weak'));
+    row.appendChild(el('span', null, '255 strong'));
+    legend.appendChild(row);
+  } else if (mode === 'frame') {
+    const nf = manifest.metrics?.capture_details?.num_frames || 0;
+    legend.appendChild(ramp('linear-gradient(90deg, #440d73, #297899, #47c770, #fde826)'));
+    const row = el('div', 'ramp-labels');
+    row.appendChild(el('span', null, 'Frame 0'));
+    row.appendChild(el('span', null, nf ? `Frame ${nf - 1}` : 'End'));
+    legend.appendChild(row);
+  } else if (mode === 'elevation') {
+    const unit = manifest.metric_scale ? ' m' : ' units';
+    const odnMin = manifest.metrics?.capture_details?.z_odn_min_m;
+    const lowLbl = odnMin !== undefined ? `${(odnMin + zMin).toFixed(1)} m ODN` : `${zMin.toFixed(1)}${unit}`;
+    const highLbl = odnMin !== undefined ? `${(odnMin + zMax).toFixed(1)} m ODN` : `${zMax.toFixed(1)}${unit}`;
+    legend.appendChild(ramp('linear-gradient(90deg, #2e3b8c, #21adab, #f2c740, #eb4d3d)'));
+    const row = el('div', 'ramp-labels');
+    row.appendChild(el('span', null, `${lowLbl} (low)`));
+    row.appendChild(el('span', null, `${highLbl} (high)`));
     legend.appendChild(row);
   }
 }
 
-// visible-class checkboxes (built with textContent, never innerHTML)
-const controlsBox = document.getElementById('controls');
-const checks = {};
-for (const [id, info] of Object.entries(manifest.classes)) {
-  const label = el('label');
-  const box = document.createElement('input');
-  box.type = 'checkbox';
-  box.checked = true;
-  box.dataset.class = id;
-  label.appendChild(box);
-  label.appendChild(document.createTextNode(` ${info.name}`));
-  controlsBox.appendChild(label);
-  checks[id] = box;
+function renderMetricsPanel(manifest) {
+  const box = document.getElementById('metricsContent');
+  box.textContent = '';
+  const m = manifest.metrics || {};
+  const unit = manifest.metric_scale ? 'm' : 'units';
+
+  const grid = el('div', 'kpi-grid');
+  function addKpi(label, value) {
+    const card = el('div', 'kpi');
+    card.appendChild(el('div', 'k', label));
+    card.appendChild(el('div', 'v', value));
+    grid.appendChild(card);
+  }
+
+  addKpi('Raw points', manifest.full_point_count.toLocaleString());
+  addKpi('Extent (X × Y × Z)', `${m.extent_xyz[0]} × ${m.extent_xyz[1]} × ${m.extent_xyz[2]} ${unit}`);
+  if (m.mean_density_pts_m2 !== null && m.mean_density_pts_m2 !== undefined) {
+    addKpi('Mean density', `${m.mean_density_pts_m2.toLocaleString()} pts/m²`);
+  } else {
+    addKpi('Metric scale', 'Up-to-scale only');
+  }
+  if (m.buffer_area_m2) {
+    addKpi('Buffer area', `${(m.buffer_area_m2 / 1e6).toFixed(3)} km² (500 m r)`);
+  } else if (m.occupied_area_m2) {
+    addKpi('Scanned footprint', `${m.occupied_area_m2.toLocaleString()} m²`);
+  } else if (m.capture_details?.num_frames) {
+    addKpi('Video keyframes', `${m.capture_details.num_frames} frames`);
+  } else {
+    addKpi('Vertical relief', `${m.vertical_relief} ${unit}`);
+  }
+  box.appendChild(grid);
+
+  if (m.capture_details?.clip_circle) {
+    const cc = m.capture_details.clip_circle;
+    box.appendChild(el('p', 'sub',
+      `Centred on ${cc.label} (${cc.crs}: E ${cc.cx.toFixed(1)}, N ${cc.cy.toFixed(1)}; ` +
+      `ODN Z ${m.capture_details.z_odn_min_m}–${m.capture_details.z_odn_max_m} m). Cyan ring marks the 500 m radius.`
+    ));
+  }
+
+  if (m.sidewalk_width) {
+    const sw = m.sidewalk_width;
+    box.appendChild(el('h3', null, 'Sidewalk clear width (ATE / CROW bands)'));
+    box.appendChild(el('p', 'sub',
+      `Median ${sw.median_m} m (p10: ${sw.p10_m} m, p90: ${sw.p90_m} m; ` +
+      `${sw.valid_points.toLocaleString()} valid pts = ${sw.valid_pct_of_cloud}% of cloud).`
+    ));
+    const bars = el('div', 'los-bars');
+    const bands = [
+      ['< 1.0 m (critical)', sw.pct_lt_1_0m, '#ef5350'],
+      ['1.0–1.5 m (tight)', sw.pct_1_0_to_1_5m, '#ffa726'],
+      ['1.5–2.0 m (min)', sw.pct_1_5_to_2_0m, '#ffee58'],
+      ['≥ 2.0 m (desirable)', sw.pct_ge_2_0m, '#2dd4a7'],
+    ];
+    for (const [label, pct, color] of bands) {
+      const row = el('div', 'los-row');
+      row.appendChild(el('span', null, label));
+      const track = el('div', 'los-track');
+      const fill = el('div', 'los-fill');
+      fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      fill.style.background = color;
+      track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(el('span', 'los-pct', `${pct.toFixed(1)}%`));
+      bars.appendChild(row);
+    }
+    box.appendChild(bars);
+  }
+
+  if (m.verticality) {
+    const vt = m.verticality;
+    box.appendChild(el('p', 'sub',
+      `Verticality: ${vt.pct_horizontal_le_0_2}% horizontal (≤0.2), ` +
+      `${vt.pct_transition_0_2_to_0_8}% sloped/kerb, ` +
+      `${vt.pct_vertical_ge_0_8}% vertical obstacles (≥0.8).`
+    ));
+  }
+
+  if (m.rtk_survey) {
+    const rtk = m.rtk_survey;
+    box.appendChild(el('h3', null, 'Longitudinal slope (RTK 5 m walk · LTN 1/20 & ADA)'));
+    box.appendChild(el('p', 'sub',
+      `Walked ${(rtk.walked_distance_m / 1000).toFixed(2)} km (${rtk.duration_min} min; ` +
+      `RTK Fixed ${rtk.rtk_fixed_pct}%, median ${rtk.median_satellites} sats). ` +
+      `Median ${rtk.slope_median_pct}% (p90: ${rtk.slope_p90_pct}%; +${rtk.elev_gain_m} m / −${rtk.elev_loss_m} m).`
+    ));
+    const bars = el('div', 'los-bars');
+    const bands = [
+      ['≤ 2% (flat)', rtk.pct_le_2, '#2dd4a7'],
+      ['2–5% (accessible)', rtk.pct_2_to_5, '#4fc3f7'],
+      ['5–8.3% (ramp)', rtk.pct_5_to_8_3, '#ffa726'],
+      ['> 8.3% (steep)', rtk.pct_gt_8_3, '#ef5350'],
+    ];
+    for (const [label, pct, color] of bands) {
+      const row = el('div', 'los-row');
+      row.appendChild(el('span', null, label));
+      const track = el('div', 'los-track');
+      const fill = el('div', 'los-fill');
+      fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      fill.style.background = color;
+      track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(el('span', 'los-pct', `${pct.toFixed(1)}%`));
+      bars.appendChild(row);
+    }
+    box.appendChild(bars);
+  }
+
+  if (m.street_geometry) {
+    const sg = m.street_geometry;
+    box.appendChild(el('h3', null, 'Derived corridor geometry & headroom'));
+    const sgGrid = el('div', 'kpi-grid');
+    const addSg = (k, v) => {
+      const card = el('div', 'kpi');
+      card.appendChild(el('div', 'k', k));
+      card.appendChild(el('div', 'v', v));
+      sgGrid.appendChild(card);
+    };
+    addSg('Walkable ground', `${sg.walkable_ground_m2.toLocaleString()} m²`);
+    addSg('Canyon height (p95/p99)', `${sg.canyon_height_p95_m} / ${sg.canyon_height_p99_m} m`);
+    if (sg.ground_roughness_mm) {
+      addSg('Surface roughness', `${sg.ground_roughness_mm.median_mm} mm (p90: ${sg.ground_roughness_mm.p90_mm})`);
+    }
+    addSg('Overhead cover (2.4–8 m)', `${sg.overhead_cover_2_4_to_8m_pct}% of ground`);
+    box.appendChild(sgGrid);
+    const notes = [];
+    if (sg.local_ground_slope) {
+      const ls = sg.local_ground_slope;
+      notes.push(`Local 2 m surface slope (incl. cross-falls/kerbs): median ${ls.median_pct}%, p90 ${ls.p90_pct}% (${ls.cells_2m.toLocaleString()} cells).`);
+    }
+    notes.push(`Pedestrian-envelope returns (1.5–2.4 m above ground): ${sg.ped_envelope_1_5_to_2_4m_pct}% of walkable cells (includes vehicles, signage & low canopy).`);
+    box.appendChild(el('p', 'sub', notes.join(' ')));
+  }
+
+  if (m.benchmark) {
+    const bm = m.benchmark;
+    box.appendChild(el('h3', null, 'Published trajectory drift (Tech Report Table 2)'));
+    box.appendChild(el('p', 'sub',
+      `Sim(3)-aligned ATE ↓: Oxford Spires ${bm.published_ate_oxford_spires_m} m ` +
+      `(v1: ${bm.v1_ate_oxford_spires_m} m), VBR ${bm.published_ate_vbr_m} m, ` +
+      `KITTI ${bm.published_ate_kitti_m} m (v1: ${bm.v1_ate_kitti_m} m).`
+    ));
+  }
 }
-controlsBox.addEventListener('change', () => {
-  const on = new Set(Object.entries(checks).filter(([, cb]) => cb.checked).map(([id]) => Number(id)));
-  currentFilter = on.size === Object.keys(checks).length ? null : on;
-  rebuild();
+
+function renderReliabilityPanel(manifest) {
+  const box = document.getElementById('reliabilityContent');
+  box.textContent = '';
+  const rel = manifest.reliability || {};
+  box.appendChild(el('p', null, `Rating: ${rel.rating || 'Unspecified'}`));
+  if (rel.metric_reliability) box.appendChild(el('p', 'sub', `Metric scale: ${rel.metric_reliability}`));
+  if (rel.geometric_fidelity) box.appendChild(el('p', 'sub', `Geometry: ${rel.geometric_fidelity}`));
+  if (rel.semantic_richness) box.appendChild(el('p', 'sub', `Semantics: ${rel.semantic_richness}`));
+  if (rel.caveats?.length) {
+    const ul = el('ul', 'caveat-list');
+    for (const c of rel.caveats) ul.appendChild(el('li', null, c));
+    box.appendChild(ul);
+  }
+}
+
+function renderCompareTable() {
+  const tbody = document.getElementById('compareBody');
+  tbody.textContent = '';
+  for (const ds of catalog.datasets) {
+    const tr = el('tr', ds.id === activeId ? 'active-row' : '');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = ds.short_name;
+    tr.appendChild(th);
+
+    const ms = ds.metrics_summary || {};
+    const unit = ds.metric_scale ? 'm' : 'units';
+    const extentStr = ms.extent_xyz ? `${ms.extent_xyz[0]}×${ms.extent_xyz[1]}×${ms.extent_xyz[2]} ${unit}` : '—';
+    const densStr = ms.mean_density_pts_m2 ? ` (${ms.mean_density_pts_m2.toLocaleString()} pts/m²)` : ' (arbitrary scale)';
+    const cells = [
+      ['Sensor / Model', ds.sensor_type],
+      ['Metric Scale', ds.metric_scale ? 'Yes (metres)' : 'No (up-to-scale)'],
+      ['Raw Points', ds.full_point_count.toLocaleString()],
+      ['Extent / Density', `${extentStr}${densStr}`],
+      ['Reliability', ds.reliability_rating],
+      ['Licence', ds.license],
+    ];
+    for (const [label, val] of cells) {
+      const td = el('td', null, val);
+      td.dataset.label = label;
+      tr.appendChild(td);
+    }
+    const actTd = el('td');
+    actTd.dataset.label = 'Action';
+    const btn = el('button', null, ds.id === activeId ? 'Loaded' : 'Load');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', `Load ${ds.short_name}`);
+    btn.addEventListener('click', () => {
+      document.getElementById('compareDialog').close();
+      if (ds.id !== activeId) loadDataset(ds.id);
+    });
+    actTd.appendChild(btn);
+    tr.appendChild(actTd);
+    tbody.appendChild(tr);
+  }
+}
+
+function buildBufferOverlay(manifest, localGroundZ) {
+  while (overlayGroup.children.length) {
+    const ch = overlayGroup.children.pop();
+    ch.geometry?.dispose();
+    ch.material?.dispose();
+  }
+  const clip = manifest.metrics?.capture_details?.clip_circle;
+  if (!clip) return;
+  const r = clip.radius_m;
+  const segs = 96;
+  const ringPts = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    ringPts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, localGroundZ + 0.5));
+  }
+  const ring = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(ringPts),
+    new THREE.LineBasicMaterial({ color: 0x4fc3f7, transparent: true, opacity: 0.55 })
+  );
+  // Small vertical beacon + crosshair at (0, 0) marking Chapeltown Cohousing centre
+  const cross = new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-14, 0, localGroundZ + 1), new THREE.Vector3(14, 0, localGroundZ + 1),
+      new THREE.Vector3(0, -14, localGroundZ + 1), new THREE.Vector3(0, 14, localGroundZ + 1),
+      new THREE.Vector3(0, 0, localGroundZ), new THREE.Vector3(0, 0, localGroundZ + 28),
+    ]),
+    new THREE.LineBasicMaterial({ color: 0xffca28 })
+  );
+  overlayGroup.add(ring, cross);
+}
+
+// ---- Dataset loader -------------------------------------------------------
+async function loadDataset(datasetId) {
+  const entry = catalog.datasets.find((d) => d.id === datasetId) || catalog.datasets[0];
+  if (!entry) throw new Error('Catalog contains no datasets');
+
+  if (loadAbort) loadAbort.abort();
+  const controller = new AbortController();
+  loadAbort = controller;
+
+  clearMeasurement();
+  cancelCameraAnim();
+  activeId = entry.id;
+  document.getElementById('datasetSelect').value = entry.id;
+  const u = new URL(location.href);
+  u.searchParams.set('dataset', entry.id);
+  history.replaceState(null, '', u);
+
+  showLoading(`Loading ${entry.short_name} metadata…`, null);
+
+  try {
+    const manifestUrl = new URL(entry.manifest_path, new URL('./catalog.json', import.meta.url));
+    const mResp = await fetch(manifestUrl, { signal: controller.signal });
+    if (!mResp.ok) throw new Error(`${entry.manifest_path}: HTTP ${mResp.status}`);
+    const manifest = await mResp.json();
+
+    const binUrl = new URL(manifest.bin.path, manifestUrl);
+    const bResp = await fetch(binUrl, { signal: controller.signal });
+    if (!bResp.ok) throw new Error(`${manifest.bin.path}: HTTP ${bResp.status}`);
+
+    const n = manifest.point_count;
+    const recBytes = manifest.bin.record_bytes;
+    const totalBytes = Number(bResp.headers.get('Content-Length')) || n * recBytes;
+    const reader = bResp.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      showLoading(
+        `Loading ${entry.short_name}… ${(got / 1e6).toFixed(1)} / ${(totalBytes / 1e6).toFixed(1)} MB`,
+        got / totalBytes
+      );
+    }
+    if (controller.signal.aborted) return;
+
+    const buf = await new Blob(chunks).arrayBuffer();
+    if (buf.byteLength !== n * recBytes) {
+      throw new Error(`Size mismatch: ${buf.byteLength} bytes for ${n} records`);
+    }
+
+    const view = new DataView(buf);
+    const pos = new Float32Array(n * 3);
+    const rgb = new Uint8Array(n * 3);
+    const cls = new Uint8Array(n);
+    const scalar = new Uint8Array(n);
+    const width = new Float32Array(n);
+    const vert = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * recBytes;
+      pos[i * 3] = view.getFloat32(o, true);
+      pos[i * 3 + 1] = view.getFloat32(o + 4, true);
+      pos[i * 3 + 2] = view.getFloat32(o + 8, true);
+      rgb[i * 3] = view.getUint8(o + 12);
+      rgb[i * 3 + 1] = view.getUint8(o + 13);
+      rgb[i * 3 + 2] = view.getUint8(o + 14);
+      cls[i] = view.getUint8(o + 15);
+      scalar[i] = view.getUint8(o + 16);
+      width[i] = view.getFloat32(o + 17, true);
+      vert[i] = view.getFloat32(o + 21, true);
+    }
+
+    if (pointsObj) {
+      scene.remove(pointsObj);
+      pointsObj.geometry.dispose();
+      pointsObj = null;
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(pos, 3, false);
+    const colorSel = new Uint8Array(n * 3);
+    const colAttr = new THREE.BufferAttribute(colorSel, 3, true);
+    const indexSel = new Uint32Array(n);
+    const idxAttr = new THREE.BufferAttribute(indexSel, 1);
+    geometry.setAttribute('position', posAttr);
+    geometry.setAttribute('color', colAttr);
+    geometry.setIndex(idxAttr);
+    geometry.computeBoundingSphere();
+
+    pointsObj = new THREE.Points(geometry, mat);
+    scene.add(pointsObj);
+
+    const classBytes = new Uint8Array(256 * 3);
+    classBytes.fill(255);
+    for (const [id, info] of Object.entries(manifest.classes)) {
+      const c = new THREE.Color(info.color || '#ffffff');
+      const o = Number(id) * 3;
+      classBytes[o] = c.r * 255;
+      classBytes[o + 1] = c.g * 255;
+      classBytes[o + 2] = c.b * 255;
+    }
+
+    const lo = new THREE.Vector3(...manifest.bounds_min);
+    const hi = new THREE.Vector3(...manifest.bounds_max);
+    const centre = lo.clone().add(hi).multiplyScalar(0.5);
+    const radius = Math.max(lo.distanceTo(hi) / 2, 0.5);
+    const corridor = computeCorridorStats(pos, cls, n, manifest, lo, hi, centre, radius);
+    const zRange = manifest.metrics?.z_display_range || [manifest.bounds_min[2], manifest.bounds_max[2]];
+    const zMin = zRange[0], zMax = zRange[1], zSpan = Math.max(zMax - zMin, 1e-4);
+
+    state = {
+      manifest, n, drawCount: n, pos, rgb, cls, scalar, width, vert,
+      geometry, colorSel, indexSel, idxAttr, colAttr,
+      classBytes, currentFilter: null,
+      lo, hi, centre, radius, corridor, zMin, zMax, zSpan,
+    };
+
+    // Scale OrbitControls limits cleanly for this dataset
+    controls.minDistance = manifest.metric_scale ? 0.35 : Math.max(radius * 0.015, 0.02);
+    controls.maxDistance = Math.max(radius * 6, 50);
+
+    // Compass labels: true North/East for georeferenced scans, local Y/X otherwise
+    triadNodes[0].txt.textContent = manifest.georeferenced_north ? 'E' : 'X';
+    triadNodes[1].txt.textContent = manifest.georeferenced_north ? 'N' : 'Y';
+    compassBtn.setAttribute('aria-label', manifest.georeferenced_north ? 'Align view North (+Y)' : 'Align view +Y up');
+
+    buildBufferOverlay(manifest, corridor.localGroundZ);
+
+    document.title = `${manifest.short_name} | Street Point Cloud Viewer`;
+    document.getElementById('dsTitle').textContent = manifest.short_name;
+    document.getElementById('dsSubtitle').textContent =
+      `${manifest.scan.location} — ${manifest.scan.method} (${manifest.scan.date}).`;
+
+    const badge = document.getElementById('scaleBadge');
+    if (manifest.metric_scale) {
+      badge.className = 'badge ok';
+      badge.textContent = `Metric LiDAR (${manifest.coordinate_units}) · ${manifest.group}`;
+    } else {
+      badge.className = 'badge warn';
+      badge.textContent = `Up-to-scale RGB (NOT metric) · ${manifest.group}`;
+    }
+
+    const modeSel = document.getElementById('mode');
+    modeSel.textContent = '';
+    for (const mk of manifest.available_modes) {
+      const opt = el('option', null, MODE_LABELS[mk] || mk);
+      opt.value = mk;
+      if (mk === manifest.default_mode) opt.selected = true;
+      modeSel.appendChild(opt);
+    }
+
+    const classSection = document.getElementById('classSection');
+    const controlsBox = document.getElementById('controls');
+    controlsBox.textContent = '';
+    const classEntries = Object.entries(manifest.classes);
+    if (classEntries.length > 1) {
+      classSection.hidden = false;
+      const checks = {};
+      for (const [id, info] of classEntries) {
+        const label = el('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = true;
+        box.dataset.class = id;
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(info.name));
+        controlsBox.appendChild(label);
+        checks[id] = box;
+      }
+      controlsBox.onchange = () => {
+        const on = new Set(
+          Object.entries(checks).filter(([, cb]) => cb.checked).map(([id]) => Number(id))
+        );
+        state.currentFilter = on.size === Object.keys(checks).length ? null : on;
+        rebuildBuffers();
+      };
+    } else {
+      classSection.hidden = true;
+      controlsBox.onchange = null;
+    }
+
+    renderMetricsPanel(manifest);
+    renderReliabilityPanel(manifest);
+
+    const voxNote = manifest.voxel_size_m
+      ? `voxel decimation, ${manifest.voxel_size_m} ${manifest.coordinate_units} cells`
+      : 'no decimation (all source points kept)';
+    document.getElementById('stats').textContent =
+      `${manifest.point_count.toLocaleString()} of ${manifest.full_point_count.toLocaleString()} points loaded (${voxNote}).`;
+    document.getElementById('fields').textContent = Object.values(manifest.fields).join(' ');
+
+    const creditEl = document.getElementById('creditText');
+    creditEl.textContent = `${manifest.source_attribution} Licence: ${manifest.license}. `;
+    if (manifest.source_page) {
+      const link = el('a', null, 'Source page');
+      link.href = manifest.source_page;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      creditEl.appendChild(link);
+    }
+
+    measureWarn.hidden = manifest.metric_scale;
+    updatePointSize();
+    setCameraPreset('iso', true);
+    syncFrustum();
+    renderLegend();
+    rebuildBuffers();
+    renderCompareTable();
+    hideLoading();
+    announce(`Loaded ${manifest.short_name}`);
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    showError(err.message || err);
+  }
+}
+
+// ---- Wire controls & render loop ------------------------------------------
+document.getElementById('datasetSelect').addEventListener('change', (e) => loadDataset(e.target.value));
+document.getElementById('mode').addEventListener('change', () => { renderLegend(); rebuildBuffers(); });
+document.getElementById('psize').addEventListener('input', updatePointSize);
+document.getElementById('resetView').addEventListener('click', () => setCameraPreset('reset'));
+
+for (const btn of document.querySelectorAll('#navToolbar [data-view]')) {
+  btn.addEventListener('click', () => setCameraPreset(btn.dataset.view));
+}
+measureBtn.addEventListener('click', () => setMeasureMode(!measureActive));
+document.getElementById('measureClear').addEventListener('click', clearMeasurement);
+document.getElementById('measureClose').addEventListener('click', () => setMeasureMode(false));
+compassBtn.addEventListener('click', alignNorth);
+
+const compareDialog = document.getElementById('compareDialog');
+document.getElementById('compareBtn').addEventListener('click', () => {
+  renderCompareTable();
+  compareDialog.showModal();
 });
-
-document.getElementById('mode').addEventListener('change', () => { renderLegend(); rebuild(); });
-const psize = document.getElementById('psize');
-psize.addEventListener('input', () => {
-  mat.size = Number(psize.value) / 50;
-  document.getElementById('psizeVal').textContent = psize.value;
-});
-document.getElementById('resetView').addEventListener('click', () => {
-  camera.position.copy(HOME);
-  controls.target.copy(centre);
-  controls.update();
-});
-
-document.getElementById('stats').textContent =
-  `${manifest.point_count.toLocaleString()} of ${manifest.full_point_count.toLocaleString()} points shown ` +
-  `(voxel decimation, ${manifest.voxel_size_m} m cells). Scan extent: ` +
-  `${(manifest.bounds_max[0] - manifest.bounds_min[0]).toFixed(1)} x ` +
-  `${(manifest.bounds_max[1] - manifest.bounds_min[1]).toFixed(1)} x ` +
-  `${(manifest.bounds_max[2] - manifest.bounds_min[2]).toFixed(1)} m.`;
-document.getElementById('fields').textContent =
-  Object.values(manifest.fields).join(' ');
-
-const countLine = el('p', 'sub', '');
-countLine.id = 'countShown';
-document.getElementById('panel').appendChild(countLine);
-
-renderLegend();
-rebuild();
-loadDone = true;
-document.getElementById('loading').classList.add('done');
+document.getElementById('closeCompare').addEventListener('click', () => compareDialog.close());
+// Light-dismiss fallback for browsers without native dialog closedby="any"
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  compareDialog.addEventListener('click', (event) => {
+    if (event.target !== compareDialog) return;
+    const rect = compareDialog.getBoundingClientRect();
+    const inside = rect.top <= event.clientY && event.clientY <= rect.bottom
+      && rect.left <= event.clientX && event.clientX <= rect.right;
+    if (!inside) compareDialog.close();
+  });
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -447,10 +2044,54 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-renderer.setAnimationLoop(() => {
+let prevTime = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min((now - prevTime) / 1000, 0.1);
+  prevTime = now;
+  stepCameraAnim(now);
+  applyKeyboardNav(dt);
   controls.update();
+  enforceCameraBounds();
+  syncFrustum();
+  if (focusRing.visible) {
+    if (now >= focusRingUntil) focusRing.visible = false;
+    else focusRing.lookAt(camera.position);
+  }
+  updateMeasureVisuals();
+  updateHud();
   renderer.render(scene, camera);
 });
+
+(async () => {
+  try {
+    const catUrl = new URL('./catalog.json', import.meta.url);
+    const resp = await fetch(catUrl);
+    if (!resp.ok) throw new Error(`catalog.json: HTTP ${resp.status} — run scripts/process_data.py first.`);
+    catalog = await resp.json();
+
+    const sel = document.getElementById('datasetSelect');
+    const groups = new Map();
+    for (const ds of catalog.datasets) {
+      if (!groups.has(ds.group)) {
+        const og = document.createElement('optgroup');
+        og.label = ds.group;
+        groups.set(ds.group, og);
+        sel.appendChild(og);
+      }
+      const opt = el('option', null, ds.short_name);
+      opt.value = ds.id;
+      groups.get(ds.group).appendChild(opt);
+    }
+
+    const requested = new URLSearchParams(location.search).get('dataset');
+    const initial = catalog.datasets.some((d) => d.id === requested)
+      ? requested
+      : catalog.default_dataset;
+    await loadDataset(initial);
+  } catch (err) {
+    showError(err.message || err);
+  }
+})();
 </script>
 </body>
 </html>

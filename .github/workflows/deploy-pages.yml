@@ -31,10 +31,10 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      # The point cloud itself is not committed (data stays with its owner,
-      # IFP); CI downloads it from the source and rebuilds the viewer binary,
-      # so every deploy is reproducible from the scripts alone.
-      - name: Download and process the point cloud
+      # Raw point clouds are not committed (data remains with each source
+      # owner); CI downloads all datasets in datasets.json with SHA-256 checks
+      # and rebuilds viz/datasets/* + viz/catalog.json reproducibly.
+      - name: Download and process all configured point clouds
         run: |
           python scripts/download_data.py
           python scripts/process_data.py --max-points 1500000

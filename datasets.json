@@ -1,0 +1,396 @@
+{
+  "schema_version": 2,
+  "default_dataset": "ifp-budapest",
+  "datasets": [
+    {
+      "id": "ifp-budapest",
+      "name": "IFP SidewalkScanner — József St, Budapest",
+      "short_name": "IFP SidewalkScanner (Budapest)",
+      "group": "Handheld LiDAR (Active Travel Survey)",
+      "format": "laz",
+      "url": "https://data.ifpedestrians.org/etc/sidewalk_demo.laz",
+      "local_path": "data/sidewalk_demo.laz",
+      "expected_sha256": "72e5c0d5955904d341faeafcffda6f91a58ae9d106d97965c1978fcf9bbdfbf6",
+      "expected_size_bytes": 371501974,
+      "default_mode": "class",
+      "metric_scale": true,
+      "georeferenced_north": false,
+      "coordinate_units": "m",
+      "up_axis": "z",
+      "center_xy": false,
+      "attribution": "Point cloud (c) International Federation of Pedestrians (IFP). Shared for demonstration and teaching purposes; consult IFP (ifpedestrians.org) for any reuse beyond that scope.",
+      "source_page": "https://ifpedestrians.org",
+      "license": "IFP teaching / demonstration use (consult IFP for other reuse)",
+      "scan": {
+        "location": "József Street, Budapest, Hungary",
+        "method": "Handheld terrestrial laser scanning (IFP SidewalkScanner, captured on foot)",
+        "date": "2026-05",
+        "sensor_type": "Handheld mobile 3D LiDAR + timelapse RGB"
+      },
+      "classes": {
+        "0": {"name": "Not classified (noise / irrelevant)", "color": "#6e6e6e"},
+        "1": {"name": "Objects and facades", "color": "#d8b26e"},
+        "2": {"name": "Sidewalk (pedestrian footway)", "color": "#2dd4a7"},
+        "5": {"name": "Tree cover", "color": "#2e7d32"},
+        "11": {"name": "Pavement (roadway / carriageway)", "color": "#5c8bd6"}
+      },
+      "reliability": {
+        "rating": "High (corridor metric audit)",
+        "metric_reliability": "True metric metres (cm-level relative precision in local scanner frame); directly supports clear-width, kerb, and obstacle audits.",
+        "geometric_fidelity": "59.4M raw points (~cm spacing) capturing parked cars, street furniture, tree canopy, and continuous footway edges.",
+        "semantic_richness": "Purpose-built active-travel attributes: per-point classification, discrete sidewalk clear width (m), and verticality (0-1).",
+        "caveats": [
+          "Local scanner coordinate frame (not georeferenced to an EPSG CRS without external GCPs).",
+          "sidewalk_width_discrete and Verticality are computed mainly on sidewalk/adjacent points (NaN elsewhere, shown grey).",
+          "Corridor-scale capture (one street segment); IFP's processing pipeline is not yet open-sourced."
+        ]
+      }
+    },
+    {
+      "id": "leeds-roundhay-road",
+      "name": "Leeds Roundhay Road (Chapeltown) — Handheld RTK-SLAM LiDAR",
+      "short_name": "Leeds Roundhay Road (Handheld LiDAR)",
+      "group": "Handheld RTK-SLAM LiDAR (Leeds, UK)",
+      "format": "laz",
+      "url": "https://github.com/Robinlovelace/pointclouds/releases/download/leeds-lidar-v1/leeds_roundhay_road.laz",
+      "local_path": "data/leeds_roundhay_road.laz",
+      "expected_sha256": "e7ffe8fa67f810242d4c40e5dffb4ddd4f24f947ab8f61b2d96bb9ffc1d7b9c8",
+      "expected_size_bytes": 18149133,
+      "default_mode": "class",
+      "metric_scale": true,
+      "georeferenced_north": true,
+      "coordinate_units": "m",
+      "up_axis": "z",
+      "center_xy": true,
+      "rotate_z_deg": -63.7,
+      "ignore_rgb": true,
+      "derive_geometry": true,
+      "attribution": "Leeds Roundhay Road / Chapeltown handheld RTK-SLAM LiDAR walk (2026-12-03, FJDynamics Trion handheld scanner). Captured for active-travel corridor auditing and teaching in Robinlovelace/pointclouds.",
+      "source_page": "https://github.com/Robinlovelace/pointclouds/releases/tag/leeds-lidar-v1",
+      "license": "CC BY 4.0 (research & teaching demo)",
+      "scan": {
+        "location": "Roundhay Road & Chapeltown corridor, Leeds, UK (53.8104°N, 1.5273°W)",
+        "method": "Handheld mobile RTK-SLAM 3D LiDAR walk (26.0 min, 2.12 km walked, North-aligned via .fjdrtk UTM 30N)",
+        "date": "2026-12-03",
+        "sensor_type": "FJDynamics Trion handheld 3D LiDAR + RTK GNSS (10 Hz)"
+      },
+      "rtk_survey": {
+        "walked_distance_m": 2116,
+        "duration_min": 26.0,
+        "rtk_epochs": 15585,
+        "rtk_fixed_pct": 99.0,
+        "median_satellites": 22,
+        "altitude_range_m": [37.9, 42.0],
+        "elev_gain_m": 19.9,
+        "elev_loss_m": 20.5,
+        "slope_5m_segments": 384,
+        "slope_median_pct": 1.32,
+        "slope_p90_pct": 5.07,
+        "pct_le_2": 65.1,
+        "pct_2_to_5": 24.5,
+        "pct_5_to_8_3": 8.3,
+        "pct_gt_8_3": 2.1
+      },
+      "classes": {
+        "0": {"name": "Below-ground / multipath noise", "color": "#e57373"},
+        "1": {"name": "Ground (footway & carriageway)", "color": "#2dd4a7"},
+        "2": {"name": "Pedestrian zone: kerbs, furniture & vehicles (0.2–2.4 m)", "color": "#ffca28"},
+        "3": {"name": "Overhead canopy, trees & signage (2.4–5.0 m)", "color": "#66bb6a"},
+        "4": {"name": "Building facades & upper structures (> 5.0 m)", "color": "#d8b26e"}
+      },
+      "reliability": {
+        "rating": "High (metric corridor geometry & RTK gradients)",
+        "metric_reliability": "True metric handheld SLAM (metres) rotated to True North (+Y) via 10 Hz RTK GNSS (99.0% RTK Fixed across open suburban arterial, median 22 satellites); directly overlaps the DEFRA Chapeltown airborne LiDAR buffer.",
+        "geometric_fidelity": "1.91M points across a 546 m street corridor (~24,908 m² occupied footprint, ~76.7 pts/m²; ~15,533 m² walkable ground) with derived 0.35 m voxel verticality, ground slopes, surface roughness, and headroom checks.",
+        "semantic_richness": "Raw LAS ships unclassified; pipeline derives 5 geometric structural classes (HAG + PCA verticality) plus percentile-stretched NIR intensity (revealing road markings & paving contrast).",
+        "caveats": [
+          "False-colour RGB excluded: the raw FJD LAS RGB channels encode a synthetic Z-elevation ramp (corr(R, Z) = -0.91) rather than photographic camera RGB from the paired Insta360 .insv video.",
+          "Classes 0–4 are geometrically derived (height above local ground + 0.35 m voxel verticality), not ML-segmented footway vs carriageway — use the Measure tool (M) for exact kerb-to-facade clear widths.",
+          "Local 2 m surface slope (~3.3% median) includes cross-falls and kerb edges; use the RTK 5 m longitudinal gradient (1.32% median, 89.6% <= 5%) for corridor hilliness."
+        ]
+      }
+    },
+    {
+      "id": "leeds-central",
+      "name": "Leeds Central (Bus Station & Kirkgate) — Handheld RTK-SLAM LiDAR",
+      "short_name": "Leeds Central (Handheld LiDAR)",
+      "group": "Handheld RTK-SLAM LiDAR (Leeds, UK)",
+      "format": "laz",
+      "url": "https://github.com/Robinlovelace/pointclouds/releases/download/leeds-lidar-v1/leeds_central.laz",
+      "local_path": "data/leeds_central.laz",
+      "expected_sha256": "4dcdf1e0dd016f9bc4852c6323061c71027e9bc3d147713b77a13dfb982d7bd3",
+      "expected_size_bytes": 17510007,
+      "default_mode": "class",
+      "metric_scale": true,
+      "georeferenced_north": true,
+      "coordinate_units": "m",
+      "up_axis": "z",
+      "center_xy": true,
+      "rotate_z_deg": -58.7,
+      "ignore_rgb": true,
+      "derive_geometry": true,
+      "attribution": "Leeds Central (Leeds City Bus Station & Kirkgate precinct) handheld RTK-SLAM LiDAR walk (2026-12-03, FJDynamics Trion handheld scanner). Captured for active-travel precinct auditing and teaching in Robinlovelace/pointclouds.",
+      "source_page": "https://github.com/Robinlovelace/pointclouds/releases/tag/leeds-lidar-v1",
+      "license": "CC BY 4.0 (research & teaching demo)",
+      "scan": {
+        "location": "Leeds City Bus Station, Dyer St & Kirkgate, Leeds Central, UK (53.7970°N, 1.5347°W)",
+        "method": "Handheld mobile RTK-SLAM 3D LiDAR walk (26.5 min, 2.20 km walked, North-aligned via .fjdrtk UTM 30N)",
+        "date": "2026-12-03",
+        "sensor_type": "FJDynamics Trion handheld 3D LiDAR + RTK GNSS (10 Hz)"
+      },
+      "rtk_survey": {
+        "walked_distance_m": 2202,
+        "duration_min": 26.5,
+        "rtk_epochs": 15898,
+        "rtk_fixed_pct": 79.2,
+        "median_satellites": 21,
+        "altitude_range_m": [28.0, 32.8],
+        "elev_gain_m": 14.8,
+        "elev_loss_m": 13.6,
+        "slope_5m_segments": 358,
+        "slope_median_pct": 1.19,
+        "slope_p90_pct": 3.33,
+        "pct_le_2": 73.7,
+        "pct_2_to_5": 23.5,
+        "pct_5_to_8_3": 2.2,
+        "pct_gt_8_3": 0.6
+      },
+      "classes": {
+        "0": {"name": "Below-ground / multipath noise", "color": "#e57373"},
+        "1": {"name": "Ground (plazas, footways & road)", "color": "#2dd4a7"},
+        "2": {"name": "Pedestrian zone: kerbs, furniture & buses (0.2–2.4 m)", "color": "#ffca28"},
+        "3": {"name": "Overhead canopy, bus roofs & signage (2.4–5.0 m)", "color": "#66bb6a"},
+        "4": {"name": "Building facades & upper structures (> 5.0 m)", "color": "#d8b26e"}
+      },
+      "reliability": {
+        "rating": "High (metric precinct audit; urban-canyon GNSS multipath)",
+        "metric_reliability": "True metric handheld SLAM (metres) rotated to True North (+Y) via 10 Hz RTK GNSS. Taller city-centre facades (p99 = 19.0 m vs 14.0 m on Roundhay Rd) reduced RTK Fixed lock from 99.0% to 79.2% (14.7% Float, 6.1% DGPS), illustrating urban-canyon multipath.",
+        "geometric_fidelity": "1.96M points across a 332 × 215 m city-centre precinct (~25,214 m² occupied footprint, ~77.9 pts/m²; ~14,611 m² walkable ground) with 50.1% horizontal surfaces (wide flat concourses & footways) and 24.2% overhead canopy cover.",
+        "semantic_richness": "Raw LAS ships unclassified; pipeline derives 5 geometric structural classes (HAG + 0.35 m voxel verticality) plus percentile-stretched NIR intensity.",
+        "caveats": [
+          "False-colour RGB excluded: the raw FJD LAS RGB channels encode a synthetic Z-elevation ramp (corr(B, Z) = +0.98) rather than photographic RGB from the paired Insta360 .insv video.",
+          "Urban-canyon GNSS degradation: RTK Fixed drops to 79.2% beneath bus station roofs and multi-storey facades; local SLAM geometry remains metric, while absolute georeferencing relies on SLAM loop closure.",
+          "Classes 0–4 are geometrically derived (HAG + verticality); toggle class 0 off to hide below-ground reflections and use Measure (M) for exact clear-width & kerb checks."
+        ]
+      }
+    },
+    {
+      "id": "defra-chapeltown-leeds",
+      "name": "DEFRA National LiDAR — Chapeltown Cohousing, Leeds (500 m buffer)",
+      "short_name": "DEFRA OGL LiDAR (Chapeltown, Leeds 500 m)",
+      "group": "Open Government Airborne LiDAR (UK OGL)",
+      "format": "laz",
+      "sources": [
+        {
+          "url": "https://environment.data.gov.uk/tiles/collections/survey/national_lidar_programme_point_cloud/2019/1/SE3030",
+          "zip_path": "data/defra_leeds_nlp2019_SE33sw.zip",
+          "extract_member": "SE3030_P_10708_20191230_20191230.laz",
+          "local_path": "data/SE3030_P_10708_20191230_20191230.laz",
+          "expected_sha256": "33122ed137687746c1e06eec66bdfab500c28c55f905d10f21cc20511c382876",
+          "expected_size_bytes": 195880325
+        },
+        {
+          "url": "https://environment.data.gov.uk/tiles/collections/survey/national_lidar_programme_point_cloud/2019/1/SE3035",
+          "zip_path": "data/defra_leeds_nlp2019_SE33nw.zip",
+          "extract_member": "SE3035_P_10708_20191230_20191230.laz",
+          "local_path": "data/SE3035_P_10708_20191230_20191230.laz",
+          "expected_sha256": "76c923817052b7e4dc9a131b7ed46aed6641a53087d006d631202c28771b4bc3",
+          "expected_size_bytes": 232289235
+        }
+      ],
+      "clip_circle": {
+        "cx": 431184.873,
+        "cy": 435030.890,
+        "radius_m": 500.0,
+        "crs": "EPSG:27700",
+        "wgs84_center": [53.8106374, -1.5278958],
+        "label": "Chapeltown Cohousing (ChaCo, OSM way 1110600199)"
+      },
+      "default_mode": "class",
+      "metric_scale": true,
+      "georeferenced_north": true,
+      "coordinate_units": "m",
+      "up_axis": "z",
+      "center_xy": true,
+      "attribution": "Environment Agency National LIDAR Programme Point Cloud (Survey P_10708, tiles SE33sw & SE33nw, flown 2019-12-30). (c) Environment Agency copyright and/or database right 2020. All rights reserved.",
+      "source_page": "https://environment.data.gov.uk/dataset/094d4ec8-4c21-4aa6-817f-b7e45843c5e0",
+      "license": "UK Open Government Licence v3.0 (OGL v3.0)",
+      "scan": {
+        "location": "Chapeltown Cohousing, Leeds, UK (500 m radius buffer, OSGB36 SE33sw/SE33nw)",
+        "method": "Airborne Laser Scanning (Environment Agency National LIDAR Programme, winter leaf-off)",
+        "date": "2019-12-30",
+        "sensor_type": "Airborne LiDAR (EPSG:27700 / ODN, ASPRS classes + NIR intensity)"
+      },
+      "classes": {
+        "1": {"name": "Unclassified", "color": "#8d93a6"},
+        "2": {"name": "Ground (terrain & roads)", "color": "#5c8bd6"},
+        "3": {"name": "Low vegetation", "color": "#9ccc65"},
+        "4": {"name": "Medium vegetation", "color": "#66bb6a"},
+        "5": {"name": "High vegetation (tree canopy)", "color": "#2e7d32"},
+        "6": {"name": "Buildings", "color": "#d8b26e"},
+        "7": {"name": "Low point / noise", "color": "#e57373"}
+      },
+      "reliability": {
+        "rating": "High for neighbourhood gradients & canopy / Too coarse for kerbs",
+        "metric_reliability": "True metric British National Grid (EPSG:27700) and Ordnance Datum Newlyn heights (~15 cm vertical RMSE; centered on Chapeltown Cohousing for WebGL float32 precision).",
+        "geometric_fidelity": "~1.61M points across a 0.785 km² circular buffer (~2.05 pts/m², ~0.7 m spacing) with 56 m vertical relief across Chapeltown, Potternewton, and Sheepscar.",
+        "semantic_richness": "Standard ASPRS classification (Ground, Low/Med/High Vegetation, Buildings, Unclassified, Noise) + NIR laser intensity (no RGB).",
+        "caveats": [
+          "Flown 2019-12-30 (pre-construction): Chapeltown Cohousing was completed in 2022-2023, so the centre shows the pre-development site surrounded by existing Leeds streets and hills.",
+          "At ~2.05 pts/m², airborne LiDAR reliably captures hilliness, longitudinal road slopes, building-to-building street widths, and canopy shade — NOT kerb upstands, dropped kerbs, or <1.5 m sidewalk pinch points.",
+          "No RGB colour (Point Format 1); use Classification, Elevation (m ODN), or Intensity modes."
+        ]
+      }
+    },
+    {
+      "id": "sud-santiago",
+      "name": "Santiago Urban Dataset (SUD) — Segment B",
+      "short_name": "SUD Handheld LiDAR (Santiago, CC BY)",
+      "group": "Handheld LiDAR (Open Academic Benchmark)",
+      "format": "laz",
+      "url": "https://zenodo.org/api/records/24084470/files/HMLS%20Segment_B.laz/content",
+      "local_path": "data/sud_hmls_segment_b.laz",
+      "expected_sha256": "e130970b8e463ea21a58318149aa87fba190ceea36418d5f6238d0786b56a78c",
+      "expected_size_bytes": 17936795,
+      "default_mode": "class",
+      "metric_scale": true,
+      "georeferenced_north": true,
+      "coordinate_units": "m",
+      "up_axis": "z",
+      "center_xy": true,
+      "attribution": "Santiago Urban Dataset (SUD), González-Collazo et al. (2024), Universidade de Vigo (GeoTECH/CINTECX), Zenodo record 24084470.",
+      "source_page": "https://doi.org/10.5281/zenodo.24084470",
+      "license": "CC BY 4.0",
+      "scan": {
+        "location": "Santiago de Compostela, Spain (Segment B)",
+        "method": "Georeferenced Handheld Mobile Laser Scanning (HMLS, UTM Zone 29N)",
+        "date": "2023",
+        "sensor_type": "Handheld 3D LiDAR (GeoSLAM ZEB-GO, geometry + semantic labels)"
+      },
+      "classes": {
+        "0": {"name": "Road (carriageway)", "color": "#5c8bd6"},
+        "1": {"name": "Sidewalk (footway)", "color": "#2dd4a7"},
+        "2": {"name": "Buildings and facades", "color": "#d8b26e"},
+        "3": {"name": "Vehicles", "color": "#e57373"},
+        "4": {"name": "Vegetation", "color": "#2e7d32"},
+        "5": {"name": "Poles (signs, lights)", "color": "#ffca28"},
+        "6": {"name": "Other urban elements", "color": "#9e9e9e"}
+      },
+      "reliability": {
+        "rating": "High (open georeferenced metric LiDAR)",
+        "metric_reliability": "True metric metres georeferenced in UTM (centered locally for WebGL float32 precision; UTM origin preserved in manifest).",
+        "geometric_fidelity": "8.7M raw handheld LiDAR points captured on foot, eliminating parked-car sidewalk occlusions that blind road-bound survey vans.",
+        "semantic_richness": "Manually verified 7-class street segmentation separating road, sidewalk, buildings, vehicles, vegetation, poles, and other street elements.",
+        "caveats": [
+          "No RGB colour or laser intensity channels in the HMLS export (use Classification or Elevation modes).",
+          "Metadata nuance: unlike the 8-class vehicle MLS files in SUD, the Zenodo HMLS files omit the separate 'curb' class (shifting classes 2-6 to Buildings..Other; verified empirically by Z-height distribution).",
+          "Clear sidewalk width is not pre-computed and must be derived downstream from the Sidewalk/Road/Obstacle classes."
+        ]
+      }
+    },
+    {
+      "id": "lingbot-v2-keble",
+      "name": "LingBot-Map 2.0 — Keble College, Oxford",
+      "short_name": "LingBot-Map 2.0 (Keble College, Oxford)",
+      "group": "RGB Streaming 3D Foundation Model",
+      "format": "lm2p",
+      "url": "https://huggingface.co/spaces/robbyant/lingbot-v2-space/resolve/main/examples_cache/keble_college/scene.pcbin",
+      "local_path": "data/lingbot_v2_keble_college.pcbin",
+      "expected_sha256": "0e046612256abed91a48ce5fca154b00768fcf0b11436df93aa7e28ae67a2241",
+      "expected_size_bytes": 4907451,
+      "default_mode": "rgb",
+      "metric_scale": false,
+      "georeferenced_north": false,
+      "coordinate_units": "arbitrary (up-to-scale)",
+      "up_axis": "y",
+      "center_xy": true,
+      "attribution": "LingBot-Map 2.0 (Robbyant Team, 2026) causal streaming 3D reconstruction of Oxford Spires Keble College 05 (320 keyframes), from robbyant/lingbot-v2-space.",
+      "source_page": "https://github.com/Robbyant/lingbot-map-v2",
+      "license": "CC BY-NC 4.0 (LingBot-Map 2.0 model & demo outputs)",
+      "scan": {
+        "location": "Keble College, Oxford, UK (Oxford Spires sequence 05)",
+        "method": "Causal online streaming 3D reconstruction from monocular RGB video (320 keyframes, sky-masked, conf >= 1.5)",
+        "date": "2026-11",
+        "sensor_type": "Monocular RGB camera -> LingBot-Map 2.0 foundation model (no LiDAR)"
+      },
+      "benchmark_metrics": {
+        "model": "LingBot-Map 2.0 (Geometric Streaming Base Model, Online)",
+        "input_frames": 320,
+        "persistent_keyframes": 320,
+        "conf_thres": 1.5,
+        "mask_sky": true,
+        "published_ate_oxford_spires_m": 6.17,
+        "published_ate_vbr_m": 17.01,
+        "published_ate_kitti_m": 17.56,
+        "v1_ate_oxford_spires_m": 8.25,
+        "v1_ate_kitti_m": 24.07
+      },
+      "classes": {
+        "0": {"name": "Unclassified RGB reconstruction", "color": "#4fc3f7"}
+      },
+      "reliability": {
+        "rating": "Low-Moderate for metric LoS / High for visual context",
+        "metric_reliability": "NOT metric: output coordinates are up-to-scale arbitrary model units (span ~2.6 x 2.0 units for a >100 m quad). Direct width or slope measurement in metres is impossible without external Sim(3) GNSS/LiDAR calibration.",
+        "geometric_fidelity": "Visually coherent dense RGB point cloud (600k points) from commodity video alone; reduces drift vs LingBot-Map v1 (6.17 m vs 8.25 m Sim(3) ATE on Oxford Spires), but residual metre-scale trajectory drift still distorts kerb heights and cross-falls.",
+        "semantic_richness": "RGB colour + per-point capture keyframe index (useful to inspect streaming drift and coverage), but no semantic street classification, no clear width, and no laser intensity.",
+        "caveats": [
+          "Arbitrary scale: cannot evaluate 1.5 m / 2.0 m footway width or 5% ramp slope thresholds without metric anchoring.",
+          "Published sequence-averaged Sim(3)-aligned ATE is 6.17 m (Oxford Spires), 17.01 m (VBR), and 17.56 m (KITTI) — orders of magnitude coarser than cm-level LiDAR kerb heights (0.05-0.15 m).",
+          "CC BY-NC 4.0 license restricts commercial municipal deployment without separate permission."
+        ]
+      }
+    },
+    {
+      "id": "lingbot-v2-bund",
+      "name": "LingBot-Map 2.0 — The Bund, Shanghai",
+      "short_name": "LingBot-Map 2.0 (The Bund, Shanghai)",
+      "group": "RGB Streaming 3D Foundation Model",
+      "format": "lm2p",
+      "url": "https://huggingface.co/spaces/robbyant/lingbot-v2-space/resolve/main/examples_cache/bund/scene.pcbin",
+      "local_path": "data/lingbot_v2_bund.pcbin",
+      "expected_sha256": "2ecb375d2138db21937f69efb2ad442d03ae0e314c51aaf9c19ff7b95073a11c",
+      "expected_size_bytes": 4810780,
+      "default_mode": "rgb",
+      "metric_scale": false,
+      "georeferenced_north": false,
+      "coordinate_units": "arbitrary (up-to-scale)",
+      "up_axis": "y",
+      "center_xy": true,
+      "attribution": "LingBot-Map 2.0 (Robbyant Team, 2026) causal streaming 3D reconstruction of The Bund pedestrian promenade (480 frames / 320 persistent keyframes), from robbyant/lingbot-v2-space.",
+      "source_page": "https://github.com/Robbyant/lingbot-map-v2",
+      "license": "CC BY-NC 4.0 (LingBot-Map 2.0 model & demo outputs)",
+      "scan": {
+        "location": "The Bund waterfront promenade, Shanghai, China",
+        "method": "Causal online streaming 3D reconstruction from monocular RGB video (480 input frames, 320 persistent keyframes, sky-masked)",
+        "date": "2026-11",
+        "sensor_type": "Monocular RGB camera -> LingBot-Map 2.0 foundation model (no LiDAR)"
+      },
+      "benchmark_metrics": {
+        "model": "LingBot-Map 2.0 (Geometric Streaming Base Model, Online)",
+        "input_frames": 480,
+        "persistent_keyframes": 320,
+        "conf_thres": 1.5,
+        "mask_sky": true,
+        "published_ate_oxford_spires_m": 6.17,
+        "published_ate_vbr_m": 17.01,
+        "published_ate_kitti_m": 17.56,
+        "v1_ate_oxford_spires_m": 8.25,
+        "v1_ate_kitti_m": 24.07
+      },
+      "classes": {
+        "0": {"name": "Unclassified RGB reconstruction", "color": "#4fc3f7"}
+      },
+      "reliability": {
+        "rating": "Low-Moderate for metric LoS / High for rapid streetscape screening",
+        "metric_reliability": "NOT metric: arbitrary model scale (~4.1 x 4.1 units across an open urban promenade). Requires external scale recovery before any geometric LoS scoring.",
+        "geometric_fidelity": "Shows strong large-scale layout and facade context from monocular video alone, while revealing open-vista depth noise, crowd ghosting, and keyframe-eviction drift beyond 320 frames.",
+        "semantic_richness": "Photographic RGB + capture keyframe index; no semantic labels, intensity, or derived active-travel widths.",
+        "caveats": [
+          "Moving pedestrians and wide open waterfront vistas introduce depth ambiguity and ghosting.",
+          "Without GNSS/IMU fusion or metric depth priors, suitable for qualitative visual auditing and rapid inventory screening rather than regulatory width/slope compliance.",
+          "CC BY-NC 4.0 license."
+        ]
+      }
+    }
+  ]
+}
